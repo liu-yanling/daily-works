@@ -9,3 +9,4 @@
 | 日期 | 作品 |
 | --- | --- |
 | 2026-11-29 | [Agent 回答「一次能用」验收清单](works/2026-11-29-agent-once-ok/README.md) |
+| 2026-12-01 | [Agent 什么时候该停下来问人](works/2026-12-01-when-to-ask/README.md) |
