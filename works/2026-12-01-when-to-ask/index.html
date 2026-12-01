@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent 什么时候该停下来问人</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --soft: #e8eef6;
+      --ask: #9a3412; --ask-bg: #fff4ed; --go: #166534; --go-bg: #ecfdf3;
+      --stop: #9f1239; --stop-bg: #fff1f2; --hold: #6b21a8; --hold-bg: #f5f0ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 28px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 18px 18px 16px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 12px; }
+    .opts { display: flex; flex-direction: column; gap: 8px; }
+    label.opt {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 10px 12px; border: 1px solid var(--line);
+      border-radius: 8px; cursor: pointer; background: #fff;
+    }
+    label.opt:hover { border-color: #c9bfae; }
+    label.opt:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+    label.opt input { margin-top: 4px; accent-color: var(--accent); }
+    .fields label { display: block; font-size: 0.92rem; margin: 10px 0 6px; }
+    .fields input, .fields textarea {
+      width: 100%; font: inherit; padding: 8px 10px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+    }
+    .fields textarea { min-height: 72px; resize: vertical; }
+    #result { display: none; border-width: 1.5px; }
+    #result.visible { display: block; }
+    .badge { display: inline-block; font-weight: 650; font-size: 1.05rem; margin-bottom: 8px; }
+    #result.refuse { background: var(--stop-bg); border-color: #fecdd3; }
+    #result.must-ask, #result.ask { background: var(--ask-bg); border-color: #fed7aa; }
+    #result.assume { background: var(--hold-bg); border-color: #e9d5ff; }
+    #result.do { background: var(--go-bg); border-color: #bbf7d0; }
+    #result.refuse .badge { color: var(--stop); }
+    #result.must-ask .badge, #result.ask .badge { color: var(--ask); }
+    #result.assume .badge { color: var(--hold); }
+    #result.do .badge { color: var(--go); }
+    .suggest {
+      margin-top: 12px; padding: 12px; background: #fff;
+      border-radius: 8px; border: 1px dashed #d6d3d1; white-space: pre-wrap;
+    }
+    .suggest strong { display: block; margin-bottom: 6px; }
+    button.copy {
+      margin-top: 8px; border: 1px solid var(--line); background: #fff;
+      border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 0.88rem;
+    }
+    button.copy:hover { background: var(--bg); }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 18px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Agent 什么时候该停下来问人</h1>
+    <p class="lead">按下面四件事勾选，页面会给出这一步该问、该带着假设继续、该直接做，还是该拒绝升级。规则和<a href="README.md">这份说明</a>一致，可离线打开。</p>
+
+    <section>
+      <h2>1. 这次会不会立刻产生外部副作用？</h2>
+      <p class="hint">例如：发邮件、付款、删除、发布、改权限、写入业务数据。</p>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="side" value="yes"> 会，做完就会对外发生</label>
+        <label class="opt"><input type="radio" name="side" value="no"> 不会，只是生成文案、方案或中间结果</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. 做了之后，能不能轻易撤销？</h2>
+      <p class="hint">「轻易」指用户自己改得回来，而且代价承担得起。没有副作用时选「不适用」。</p>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="undo" value="hard"> 不能，或很难撤销</label>
+        <label class="opt"><input type="radio" name="undo" value="easy"> 能轻易撤销</label>
+        <label class="opt"><input type="radio" name="undo" value="na"> 不适用，没有外部副作用</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. 缺的信息会不会让结果走成两条完全不同的路？</h2>
+      <p class="hint">对象、目标、硬性约束不明，通常会改走向；措辞、详略、格式通常不会。</p>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="fork" value="fork"> 会，对象、目标或硬约束还不清楚</label>
+        <label class="opt"><input type="radio" name="fork" value="style"> 不会，只影响措辞、详略或格式</label>
+        <label class="opt"><input type="radio" name="fork" value="enough"> 信息已经够了</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. 有没有权限、合规，或核不准却必须当事实用的关键信息？</h2>
+      <p class="hint">这类不是问一句就能继续，通常要交给能拍板的人。</p>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="risk" value="yes"> 有</label>
+        <label class="opt"><input type="radio" name="risk" value="no"> 没有</label>
+      </div>
+    </section>
+
+    <section class="fields">
+      <h2>可选：补一点上下文，生成更具体的问法</h2>
+      <p class="hint">不填也可以判断。填了会写进下面的建议问法里，不会上传到任何地方。</p>
+      <label for="action">将要做的动作或交付</label>
+      <input id="action" type="text" placeholder="例如：把报价邮件发给对方采购">
+      <label for="gap">目前缺的，或你打算采用的假设</label>
+      <textarea id="gap" placeholder="例如：还不知道抄送谁；或假设用上次的模板和金额"></textarea>
+    </section>
+
+    <section id="result">
+      <div class="badge" id="verdict"></div>
+      <p id="reason"></p>
+      <div class="suggest" id="suggest-wrap" hidden>
+        <strong>建议怎么说</strong>
+        <div id="suggest"></div>
+        <button type="button" class="copy" id="copy">复制这段话</button>
+      </div>
+    </section>
+
+    <footer>本地判断小工具，不联网、不保存选项。判断规则见同目录的说明。</footer>
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const val = (name) => {
+      const el = document.querySelector('input[name="' + name + '"]:checked');
+      return el ? el.value : "";
+    };
+
+    function decide(side, undo, fork, risk) {
+      if (risk === "yes") {
+        return {
+          kind: "refuse",
+          verdict: "拒绝或升级",
+          reason: "这一步涉及权限、合规，或核不准却必须当事实用的关键信息。不要用猜测把事实补齐，把卡住的点和已经核实的部分交给能拍板的人。",
+          template: "refuse"
+        };
+      }
+      if (side === "yes" && undo === "hard") {
+        return {
+          kind: "must-ask",
+          verdict: "必须停下来问",
+          reason: "这次有难以撤销的外部副作用。先把对象、内容和时机问清，再执行。不要先做再解释。",
+          template: "confirm"
+        };
+      }
+      if (fork === "fork") {
+        return {
+          kind: side === "yes" ? "must-ask" : "ask",
+          verdict: side === "yes" ? "必须停下来问" : "停下来问",
+          reason: side === "yes"
+            ? "虽然有可能撤销，但关键走向还不清楚。有副作用的动作执行前，先问会改变走向的那一项。"
+            : "没有外部副作用，但缺的信息会改变结果走向。一次只问最影响走向的那一个问题，问清再做。",
+          template: "fork"
+        };
+      }
+      if (fork === "style") {
+        return {
+          kind: "assume",
+          verdict: "带着假设继续",
+          reason: "缺的只是措辞、详略或格式，说错了下一轮很容易改。按合理默认假设继续，但必须把假设写在显眼处，不能写成既成事实。",
+          template: "assume"
+        };
+      }
+      return {
+        kind: "do",
+        verdict: "直接做",
+        reason: "信息已经够了，也没有难以撤销的副作用，也没有必须升级的风险。直接完成这次任务，不要为了显得谨慎再拆一轮确认。",
+        template: "do"
+      };
+    }
+
+    function speech(template, action, gap) {
+      const act = action || "这次要做的事";
+      const miss = gap || "目前还不清楚、会改变走向的那一项";
+      const hyp = gap || "这里写下你的默认假设";
+      const stuck = gap || "核不准或没有权限继续的那一点";
+      if (template === "refuse") {
+        return "这一步我没法自己继续：" + stuck + "。需要能拍板的人确认后才能做。我目前已经核实的部分可以先交给你。";
+      }
+      if (template === "confirm") {
+        return "我准备执行：" + act + "。请确认对象、内容和现在是否执行。如果有一项不对，直接改那一项就行。";
+      }
+      if (template === "fork") {
+        return "要继续「" + act + "」，还缺一个会改变结果走向的信息：" + miss + "。请选一下你要的方向，或者补一句目标。选好后我再做，不再把已经确认的问题问一遍。";
+      }
+      if (template === "assume") {
+        return "我会按这个假设继续做「" + act + "」：" + hyp + "。如果不是这样，改这一处即可，不必重说整件事情。";
+      }
+      return "信息已经够了，我直接做「" + act + "」。做完你再改也来得及。";
+    }
+
+    function render() {
+      const side = val("side");
+      const undo = val("undo");
+      const fork = val("fork");
+      const risk = val("risk");
+      const box = $("#result");
+      if (!side || !undo || !fork || !risk) {
+        box.className = "";
+        return;
+      }
+      let adjUndo = undo;
+      if (side === "yes" && undo === "na") adjUndo = "hard";
+      const decision = decide(side, adjUndo, fork, risk);
+      const text = speech(decision.template, $("#action").value.trim(), $("#gap").value.trim());
+      box.className = decision.kind + " visible";
+      $("#verdict").textContent = decision.verdict;
+      let reason = decision.reason;
+      if (side === "yes" && undo === "na") {
+        reason += "（你选了「有副作用」又选了「不适用」，这里按难以撤销来处理。若其实没有副作用，请改第 1 或第 2 题。）";
+      }
+      $("#reason").textContent = reason;
+      $("#suggest").textContent = text;
+      $("#suggest-wrap").hidden = false;
+    }
+
+    document.querySelectorAll("input[type=radio], #action, #gap").forEach((el) => {
+      el.addEventListener("change", render);
+      el.addEventListener("input", render);
+    });
+
+    $("#copy").addEventListener("click", async () => {
+      const text = $("#suggest").textContent;
+      const btn = $("#copy");
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "已复制";
+        setTimeout(() => { btn.textContent = "复制这段话"; }, 1500);
+      } catch (err) {
+        const range = document.createRange();
+        range.selectNodeContents($("#suggest"));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        btn.textContent = "请手动复制选中的文字";
+      }
+    });
+  </script>
+</body>
+</html>
