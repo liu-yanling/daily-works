@@ -12,3 +12,4 @@
 | 2026-12-01 | [Agent 什么时候该停下来问人](works/2026-12-01-when-to-ask/README.md) |
 | 2026-12-02 | [回答里的每句话，能不能指回原文](works/2026-12-02-rag-cite-trace/README.md) |
 | 2026-12-03 | [任务做到一半失败了，下一轮怎么接得上](works/2026-12-03-fail-handoff/README.md) |
+| 2026-12-04 | [用户只说了一句含糊的话，后面的链路怎么走](works/2026-12-04-fuzzy-task-flow/README.md) |
