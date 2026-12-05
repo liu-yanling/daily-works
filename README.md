@@ -13,3 +13,4 @@
 | 2026-12-02 | [回答里的每句话，能不能指回原文](works/2026-12-02-rag-cite-trace/README.md) |
 | 2026-12-03 | [任务做到一半失败了，下一轮怎么接得上](works/2026-12-03-fail-handoff/README.md) |
 | 2026-12-04 | [用户只说了一句含糊的话，后面的链路怎么走](works/2026-12-04-fuzzy-task-flow/README.md) |
+| 2026-12-05 | [一条评测 Case 怎样才算能用](works/2026-12-05-eval-case-card/README.md) |
