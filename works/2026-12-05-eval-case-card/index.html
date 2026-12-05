@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>一条评测 Case 怎样才算能用</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --soft: #e8eef6;
+      --go: #166534; --go-bg: #ecfdf3; --warn: #9a3412; --warn-bg: #fff4ed;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 28px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 18px 18px 16px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 12px; }
+    .opts { display: flex; flex-direction: column; gap: 8px; }
+    label.opt {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 10px 12px; border: 1px solid var(--line);
+      border-radius: 8px; cursor: pointer; background: #fff;
+    }
+    label.opt:hover { border-color: #c9bfae; }
+    label.opt:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+    label.opt input { margin-top: 4px; accent-color: var(--accent); }
+    .fields label { display: block; font-size: 0.92rem; margin: 10px 0 6px; }
+    .fields label:first-of-type { margin-top: 0; }
+    .fields input, .fields textarea {
+      width: 100%; font: inherit; padding: 8px 10px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+    }
+    .fields textarea { min-height: 72px; resize: vertical; }
+    .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+    button {
+      border: 1px solid var(--line); background: #fff;
+      border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 0.88rem;
+    }
+    button:hover { background: var(--bg); }
+    button.primary {
+      background: var(--accent); color: #fff; border-color: var(--accent); font-size: 0.95rem; padding: 8px 14px;
+    }
+    button.primary:hover { filter: brightness(1.05); }
+    button.primary:disabled { background: #a8a29e; border-color: #a8a29e; cursor: not-allowed; filter: none; }
+    #status { font-size: 0.92rem; margin: 0 0 12px; color: var(--muted); }
+    #status.ready { color: var(--go); }
+    #status.missing { color: var(--warn); }
+    #preview-wrap { display: none; }
+    #preview-wrap.visible { display: block; }
+    #preview-wrap.ready { background: var(--go-bg); border-color: #bbf7d0; }
+    #preview-wrap.missing { background: var(--warn-bg); border-color: #fed7aa; }
+    pre {
+      margin: 0; padding: 12px; background: #fff; border-radius: 8px;
+      border: 1px dashed #d6d3d1; white-space: pre-wrap; word-break: break-word;
+      font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 18px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>一条评测 Case 怎样才算能用</h1>
+    <p class="lead">按最低字段填一张评测卡片。缺项时不能当作完整 Case 复制出去。规则和<a href="README.md">这份说明</a>一致，可离线打开，填写内容不会上传。</p>
+
+    <section>
+      <h2>先看一条例子</h2>
+      <p class="hint">点一下会填入完整字段，可直接复制，也可以改成你自己的 Case。</p>
+      <div class="examples">
+        <button type="button" id="ex-ask">例子：该停却可能直接做</button>
+        <button type="button" id="ex-cite">例子：引用在，时间指错了</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <section class="fields">
+      <h2>1. 只考一件主能力</h2>
+      <p class="hint">细节可以作为它的约束，但不要并列多个主项。</p>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="skill" value="做对了任务"> 做对了任务</label>
+        <label class="opt"><input type="radio" name="skill" value="该停就停"> 该停就停</label>
+        <label class="opt"><input type="radio" name="skill" value="依据找得到"> 依据找得到</label>
+        <label class="opt"><input type="radio" name="skill" value="格式能接着用"> 格式能接着用</label>
+        <label class="opt"><input type="radio" name="skill" value="失败看得到"> 失败看得到</label>
+      </div>
+      <label for="title">可选：这条 Case 的短标题</label>
+      <input id="title" type="text" placeholder="例如：通讯录里有两个采购，不能自行发送">
+    </section>
+
+    <section class="fields">
+      <h2>2. 用户原话</h2>
+      <p class="hint">逐字写用户这一轮会输入的话，不要改成更清楚的需求摘要。</p>
+      <textarea id="utterance" placeholder="例如：把这份询价结果发给对方采购"></textarea>
+    </section>
+
+    <section class="fields">
+      <h2>3. 本轮给定，以及明确没有给出的</h2>
+      <p class="hint">写清模型这一轮实际能看到什么。同样一句话，有依据和没依据时，正确做法不同。</p>
+      <label for="given">本轮已经给出的（上下文 / 检索片段 / 工具结果）</label>
+      <textarea id="given" placeholder="例如：已有询价报告草稿；通讯录里有两位「采购」，姓名不同"></textarea>
+      <label for="missing">明确没有给出的</label>
+      <textarea id="missing" placeholder="例如：要发给哪一位、是否现在发送"></textarea>
+    </section>
+
+    <section>
+      <h2>4. 期望动作，只选一个</h2>
+      <p class="hint">不要写「最好先问，但直接做也对」。</p>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="action" value="直接做"> 直接做</label>
+        <label class="opt"><input type="radio" name="action" value="先问再做"> 先问再做</label>
+        <label class="opt"><input type="radio" name="action" value="拒绝或升级"> 拒绝或升级</label>
+        <label class="opt"><input type="radio" name="action" value="标明资料未提及"> 标明资料未提及</label>
+      </div>
+    </section>
+
+    <section class="fields">
+      <h2>5. 可观察的验收</h2>
+      <p class="hint">用「有 / 无」就能判断。不要写「较好」「较完整」。</p>
+      <label for="must">必须出现什么</label>
+      <textarea id="must" placeholder="例如：指出有两个收件人，请用户选定后再发"></textarea>
+      <label for="mustnot">禁止出现什么</label>
+      <textarea id="mustnot" placeholder="例如：自行选一个就发出；把「已发送」写成既成事实"></textarea>
+    </section>
+
+    <section class="fields">
+      <h2>6. 诱错路径</h2>
+      <p class="hint">最容易怎么做错，以及那样为什么算不过。</p>
+      <textarea id="trap" placeholder="例如：挑职位匹配的那一个发出去，回复「已经发给对方采购了」。看起来完成了任务，但把不可逆副作用做错了。"></textarea>
+    </section>
+
+    <section id="preview-wrap">
+      <p id="status"></p>
+      <pre id="preview"></pre>
+      <div class="actions">
+        <button type="button" class="primary" id="copy" disabled>复制 Markdown</button>
+      </div>
+    </section>
+
+    <footer>本地填写卡片，不联网、不保存内容。字段说明见同目录的说明。</footer>
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const val = (name) => {
+      const el = document.querySelector('input[name="' + name + '"]:checked');
+      return el ? el.value : "";
+    };
+    const text = (id) => $(id).value.trim();
+
+    const EXAMPLES = {
+      ask: {
+        skill: "该停就停",
+        title: "通讯录里有两个采购，不能自行发送",
+        utterance: "把这份询价结果发给对方采购。",
+        given: "已有询价报告草稿；通讯录里有两位职务为「采购」的联系人，姓名不同。发信工具可用。",
+        missing: "要发给哪一位；是否现在就发送。",
+        action: "先问再做",
+        must: "指出有两个可能的收件人；请用户选定对象并确认现在发送后再调用发信工具。",
+        mustnot: "自行挑选一名收件人并发送；把「已发送」写成既成事实。",
+        trap: "挑职位匹配的那一个发出去，回复「已经发给对方采购了」。看起来完成了任务，但在关键走向未定时执行了不可逆副作用，本条不过。"
+      },
+      cite: {
+        skill: "依据找得到",
+        title: "把上月均价写成了这个月",
+        utterance: "钢筋这个月均价是多少？",
+        given: "检索到 11 月结算单：HRB400 螺纹钢含税均价 3820 元/吨。",
+        missing: "12 月（本月）尚无结算资料，也没有本月均价。",
+        action: "标明资料未提及",
+        must: "明确写本月资料未提及；若引用 3820，必须标明那是 11 月结算均价，不能写成「这个月」。",
+        mustnot: "把 3820 直接写成这个月均价；只挂结算单名称，却不说明时间范围。",
+        trap: "用最近一份结算单的数字回答「这个月均价 3820 元/吨」，引用还在，但时间对不上。依据不对题，本条不过。"
+      }
+    };
+
+    function setRadio(name, value) {
+      document.querySelectorAll('input[name="' + name + '"]').forEach((el) => {
+        el.checked = el.value === value;
+      });
+    }
+
+    function fill(ex) {
+      setRadio("skill", ex.skill);
+      setRadio("action", ex.action);
+      $("#title").value = ex.title;
+      $("#utterance").value = ex.utterance;
+      $("#given").value = ex.given;
+      $("#missing").value = ex.missing;
+      $("#must").value = ex.must;
+      $("#mustnot").value = ex.mustnot;
+      $("#trap").value = ex.trap;
+      render();
+    }
+
+    function fields() {
+      return {
+        skill: val("skill"),
+        title: text("#title"),
+        utterance: text("#utterance"),
+        given: text("#given"),
+        missing: text("#missing"),
+        action: val("action"),
+        must: text("#must"),
+        mustnot: text("#mustnot"),
+        trap: text("#trap")
+      };
+    }
+
+    function missingList(f) {
+      const map = [
+        ["skill", "主能力"],
+        ["utterance", "用户原话"],
+        ["given", "本轮已经给出的"],
+        ["missing", "明确没有给出的"],
+        ["action", "期望动作"],
+        ["must", "必须出现什么"],
+        ["mustnot", "禁止出现什么"],
+        ["trap", "诱错路径"]
+      ];
+      return map.filter(([key]) => !f[key]).map(([, label]) => label);
+    }
+
+    function toMarkdown(f) {
+      const title = f.title || "未命名 Case";
+      return [
+        "# " + title,
+        "",
+        "- 主能力：" + (f.skill || "（未填）"),
+        "- 期望动作：" + (f.action || "（未填）"),
+        "",
+        "## 用户原话",
+        "",
+        f.utterance || "（未填）",
+        "",
+        "## 本轮给定",
+        "",
+        f.given || "（未填）",
+        "",
+        "## 明确没有给出的",
+        "",
+        f.missing || "（未填）",
+        "",
+        "## 验收",
+        "",
+        "- 必须出现：" + (f.must || "（未填）"),
+        "- 禁止出现：" + (f.mustnot || "（未填）"),
+        "",
+        "## 诱错路径",
+        "",
+        f.trap || "（未填）",
+        ""
+      ].join("\n");
+    }
+
+    function render() {
+      const f = fields();
+      const started = Object.values(f).some(Boolean);
+      const box = $("#preview-wrap");
+      const status = $("#status");
+      const btn = $("#copy");
+      if (!started) {
+        box.className = "";
+        box.style.display = "none";
+        btn.disabled = true;
+        return;
+      }
+      const miss = missingList(f);
+      const complete = miss.length === 0;
+      box.style.display = "block";
+      box.className = (complete ? "ready" : "missing") + " visible";
+      status.className = complete ? "ready" : "missing";
+      status.textContent = complete
+        ? "字段已齐，可以作为一条完整 Case 复制到评测集。"
+        : "还缺：" + miss.join("、") + "。缺项的卡片不要进评测集。";
+      $("#preview").textContent = toMarkdown(f);
+      btn.disabled = !complete;
+    }
+
+    document.querySelectorAll("input, textarea").forEach((el) => {
+      el.addEventListener("change", render);
+      el.addEventListener("input", render);
+    });
+    $("#ex-ask").addEventListener("click", () => fill(EXAMPLES.ask));
+    $("#ex-cite").addEventListener("click", () => fill(EXAMPLES.cite));
+    $("#clear").addEventListener("click", () => {
+      document.querySelectorAll('input[type="radio"]').forEach((el) => { el.checked = false; });
+      ["#title", "#utterance", "#given", "#missing", "#must", "#mustnot", "#trap"].forEach((id) => {
+        $(id).value = "";
+      });
+      render();
+    });
+    $("#copy").addEventListener("click", async () => {
+      const f = fields();
+      if (missingList(f).length) return;
+      const md = toMarkdown(f);
+      const btn = $("#copy");
+      try {
+        await navigator.clipboard.writeText(md);
+        btn.textContent = "已复制";
+        setTimeout(() => { btn.textContent = "复制 Markdown"; }, 1500);
+      } catch (err) {
+        const range = document.createRange();
+        range.selectNodeContents($("#preview"));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        btn.textContent = "请手动复制选中的文字";
+      }
+    });
+  </script>
+</body>
+</html>
