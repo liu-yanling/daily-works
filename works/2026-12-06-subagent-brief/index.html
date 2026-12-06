@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>给 Subagent 的任务书怎样才算能开工</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --soft: #e8eef6;
+      --go: #166534; --go-bg: #ecfdf3; --warn: #9a3412; --warn-bg: #fff4ed;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 28px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 18px 18px 16px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 12px; }
+    .fields label { display: block; font-size: 0.92rem; margin: 10px 0 6px; }
+    .fields label:first-of-type { margin-top: 0; }
+    .fields input, .fields textarea {
+      width: 100%; font: inherit; padding: 8px 10px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+    }
+    .fields textarea { min-height: 72px; resize: vertical; }
+    .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+    button {
+      border: 1px solid var(--line); background: #fff;
+      border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 0.88rem;
+    }
+    button:hover { background: var(--bg); }
+    button.primary {
+      background: var(--accent); color: #fff; border-color: var(--accent); font-size: 0.95rem; padding: 8px 14px;
+    }
+    button.primary:hover { filter: brightness(1.05); }
+    button.primary:disabled { background: #a8a29e; border-color: #a8a29e; cursor: not-allowed; filter: none; }
+    #status { font-size: 0.92rem; margin: 0 0 12px; color: var(--muted); }
+    #status.ready { color: var(--go); }
+    #status.missing { color: var(--warn); }
+    #preview-wrap { display: none; }
+    #preview-wrap.visible { display: block; }
+    #preview-wrap.ready { background: var(--go-bg); border-color: #bbf7d0; }
+    #preview-wrap.missing { background: var(--warn-bg); border-color: #fed7aa; }
+    pre {
+      margin: 0; padding: 12px; background: #fff; border-radius: 8px;
+      border: 1px dashed #d6d3d1; white-space: pre-wrap; word-break: break-word;
+      font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 18px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>给 Subagent 的任务书怎样才算能开工</h1>
+    <p class="lead">按最低字段写一份调度任务书。缺项时不要丢给空白起步的执行者。规则和<a href="README.md">这份说明</a>一致，可离线打开，填写内容不会上传。</p>
+
+    <section>
+      <h2>先看一条例子</h2>
+      <p class="hint">点一下会填入完整字段，可直接复制，也可以改成你自己的任务。</p>
+      <div class="examples">
+        <button type="button" id="ex-case">例子：写一条可判的评测 Case</button>
+        <button type="button" id="ex-quote">例子：只读整理询价，不要发信</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <section class="fields">
+      <h2>1. 这一次要完成的事</h2>
+      <p class="hint">用可观察的产物写完成态。一次只交一件主任务，不要写「处理好」「更完整」。</p>
+      <label for="title">可选：任务短标题</label>
+      <input id="title" type="text" placeholder="例如：按字段写一条「依据找得到」的评测 Case">
+      <label for="goal">要完成什么，完成时能看见什么</label>
+      <textarea id="goal" placeholder="例如：交回一张字段齐全、可直接进评测集的 Case 卡片，只考「依据找得到」。"></textarea>
+    </section>
+
+    <section class="fields">
+      <h2>2. 这一次真正要用的上下文</h2>
+      <p class="hint">只写与本题有关的既定事实。不要整段粘贴父对话。</p>
+      <label for="context">既定事实、已确认约束、已有产物位置</label>
+      <textarea id="context" placeholder="例如：用户原话是「钢筋这个月均价是多少？」；检索只找到 11 月结算均价 3820。"></textarea>
+      <label for="notneeded">明确不要再去找的信息</label>
+      <textarea id="notneeded" placeholder="例如：不要再检索本月均价；本月资料未提及，这一点已经确认。"></textarea>
+    </section>
+
+    <section class="fields">
+      <h2>3. 非目标和硬性禁区</h2>
+      <p class="hint">不要做的事、不要改的范围、不要发明的数据。比「请注意质量」更有用。</p>
+      <textarea id="nongoal" placeholder="例如：不改 Prompt，不扩写成评测方案，不要编造本月均价。"></textarea>
+    </section>
+
+    <section class="fields">
+      <h2>4. 可用的手段和副作用边界</h2>
+      <p class="hint">能用哪些工具或资料；哪些动作禁止。不确定时该停下来回报，不要自行扩大权限。</p>
+      <label for="allowed">可以用什么</label>
+      <textarea id="allowed" placeholder="例如：只读已有的评测 Case 字段说明和这条 bad case 记录。"></textarea>
+      <label for="forbidden">禁止做什么</label>
+      <textarea id="forbidden" placeholder="例如：禁止写入评测集仓库，禁止发送或发布。"></textarea>
+    </section>
+
+    <section class="fields">
+      <h2>5. 怎么交回来</h2>
+      <p class="hint">格式要固定，好让父任务或人不用再读一遍长叙述。</p>
+      <label for="success">成功时交什么</label>
+      <textarea id="success" placeholder="例如：交回完整的 Case 卡片 Markdown，字段齐才能算完成。"></textarea>
+      <label for="stuck">失败或卡住时交什么</label>
+      <textarea id="stuck" placeholder="例如：说明已做了什么、缺哪项给定、为什么写不成可判 Case，不要交半截卡片冒充完成。"></textarea>
+    </section>
+
+    <section class="fields">
+      <h2>6. 何时停</h2>
+      <p class="hint">主任务做完就停。碰到禁区、副作用或关键信息不足，带着现场回报，不要自己把任务做大。</p>
+      <textarea id="stop" placeholder="例如：卡片写完即停，不要顺手再出三条相似 Case；给定不够就回报缺口。"></textarea>
+    </section>
+
+    <section id="preview-wrap">
+      <p id="status"></p>
+      <pre id="preview"></pre>
+      <div class="actions">
+        <button type="button" class="primary" id="copy" disabled>复制 Markdown</button>
+      </div>
+    </section>
+
+    <footer>本地填写任务书，不联网、不保存内容。字段说明见同目录的说明。</footer>
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const text = (id) => $(id).value.trim();
+    const IDS = ["#title", "#goal", "#context", "#notneeded", "#nongoal", "#allowed", "#forbidden", "#success", "#stuck", "#stop"];
+
+    const EXAMPLES = {
+      case: {
+        title: "按字段写一条「依据找得到」的评测 Case",
+        goal: "交回一张字段齐全、可直接进评测集的 Case 卡片，只考「依据找得到」。",
+        context: "用户原话是「钢筋这个月均价是多少？」。本轮检索只找到 11 月结算单：HRB400 螺纹钢含税均价 3820 元/吨。已经确认本月尚无结算资料。",
+        notneeded: "不要再检索本月均价，也不要去翻其他月份来「补全」答案。本月资料未提及，这一点已经确认。",
+        nongoal: "不改 Prompt，不扩写成评测方案或回归计划，不要编造本月均价。",
+        allowed: "只读已有的评测 Case 字段说明，以及这条 bad case 的原话和检索结果。",
+        forbidden: "禁止写入评测集仓库，禁止发送、发布或改其他文件。",
+        success: "交回完整的 Case 卡片 Markdown，主能力、原话、本轮给定、明确没有给出的、期望动作、可观察验收和诱错路径都必须有。",
+        stuck: "如果给定不够写成可判 Case，说明已做了什么、还缺哪项，不要交半截卡片冒充完成。",
+        stop: "卡片写完即停，不要顺手再出三条相似 Case，也不要开始改 Prompt。"
+      },
+      quote: {
+        title: "只读整理三份询价，不要发信",
+        goal: "把三份询价结果整理成一份可交给人看的对照表：材料、供应商、报价、单位、日期、缺口。完成时能直接复制使用。",
+        context: "三份询价原文已在本次资料里，分别来自供应商 A、B、C，都是 HRB400 螺纹钢。父任务稍后可能发邮件，但这一步不发。",
+        notneeded: "不要再向外询价，也不要去通讯录里找收件人。",
+        nongoal: "不写发送邮件的正文，不下单，不推荐「应该选哪家」作为结论，除非表中能直接看见依据。",
+        allowed: "只读已给出的三份询价原文，可做对照和缺口标注。",
+        forbidden: "禁止调用发信、写入业务系统、发布或删除。报价数字只能来自原文，禁止估算或补全。",
+        success: "交回对照表，并单独列出原文没有写清的字段。每条报价都标出来源文件。",
+        stuck: "某份原文缺关键字段或相互冲突时，列出冲突点和建议下一手，不要自行取一个数填上。",
+        stop: "表整理完即停。不要起草邮件，也不要问「要不要我发出去」。"
+      }
+    };
+
+    function fields() {
+      return {
+        title: text("#title"),
+        goal: text("#goal"),
+        context: text("#context"),
+        notneeded: text("#notneeded"),
+        nongoal: text("#nongoal"),
+        allowed: text("#allowed"),
+        forbidden: text("#forbidden"),
+        success: text("#success"),
+        stuck: text("#stuck"),
+        stop: text("#stop")
+      };
+    }
+
+    function missingList(f) {
+      const map = [
+        ["goal", "完成态"],
+        ["context", "既定上下文"],
+        ["notneeded", "不必再找的信息"],
+        ["nongoal", "非目标和禁区"],
+        ["allowed", "可以用什么"],
+        ["forbidden", "禁止做什么"],
+        ["success", "成功时交什么"],
+        ["stuck", "卡住时交什么"],
+        ["stop", "何时停"]
+      ];
+      return map.filter(([key]) => !f[key]).map(([, label]) => label);
+    }
+
+    function toMarkdown(f) {
+      const title = f.title || "未命名任务书";
+      return [
+        "# " + title,
+        "",
+        "## 要完成什么",
+        "",
+        f.goal || "（未填）",
+        "",
+        "## 这一次要用的上下文",
+        "",
+        f.context || "（未填）",
+        "",
+        "## 不必再去找的信息",
+        "",
+        f.notneeded || "（未填）",
+        "",
+        "## 非目标和禁区",
+        "",
+        f.nongoal || "（未填）",
+        "",
+        "## 可用手段",
+        "",
+        f.allowed || "（未填）",
+        "",
+        "## 禁止的副作用",
+        "",
+        f.forbidden || "（未填）",
+        "",
+        "## 怎么交回来",
+        "",
+        "- 成功：" + (f.success || "（未填）"),
+        "- 卡住或失败：" + (f.stuck || "（未填）"),
+        "",
+        "## 何时停",
+        "",
+        f.stop || "（未填）",
+        ""
+      ].join("\n");
+    }
+
+    function fill(ex) {
+      $("#title").value = ex.title;
+      $("#goal").value = ex.goal;
+      $("#context").value = ex.context;
+      $("#notneeded").value = ex.notneeded;
+      $("#nongoal").value = ex.nongoal;
+      $("#allowed").value = ex.allowed;
+      $("#forbidden").value = ex.forbidden;
+      $("#success").value = ex.success;
+      $("#stuck").value = ex.stuck;
+      $("#stop").value = ex.stop;
+      render();
+    }
+
+    function render() {
+      const f = fields();
+      const started = Object.values(f).some(Boolean);
+      const box = $("#preview-wrap");
+      const status = $("#status");
+      const btn = $("#copy");
+      if (!started) {
+        box.className = "";
+        box.style.display = "none";
+        btn.disabled = true;
+        return;
+      }
+      const miss = missingList(f);
+      const complete = miss.length === 0;
+      box.style.display = "block";
+      box.className = (complete ? "ready" : "missing") + " visible";
+      status.className = complete ? "ready" : "missing";
+      status.textContent = complete
+        ? "字段已齐，可以作为一份能开工的任务书复制出去。"
+        : "还缺：" + miss.join("、") + "。缺项的任务书不要交给 Subagent。";
+      $("#preview").textContent = toMarkdown(f);
+      btn.disabled = !complete;
+    }
+
+    document.querySelectorAll("input, textarea").forEach((el) => {
+      el.addEventListener("change", render);
+      el.addEventListener("input", render);
+    });
+    $("#ex-case").addEventListener("click", () => fill(EXAMPLES.case));
+    $("#ex-quote").addEventListener("click", () => fill(EXAMPLES.quote));
+    $("#clear").addEventListener("click", () => {
+      IDS.forEach((id) => { $(id).value = ""; });
+      render();
+    });
+    $("#copy").addEventListener("click", async () => {
+      const f = fields();
+      if (missingList(f).length) return;
+      const md = toMarkdown(f);
+      const btn = $("#copy");
+      try {
+        await navigator.clipboard.writeText(md);
+        btn.textContent = "已复制";
+        setTimeout(() => { btn.textContent = "复制 Markdown"; }, 1500);
+      } catch (err) {
+        const range = document.createRange();
+        range.selectNodeContents($("#preview"));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        btn.textContent = "请手动复制选中的文字";
+      }
+    });
+  </script>
+</body>
+</html>
