@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Wiki → 产品取舍清单</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --go: #166534; --go-bg: #ecfdf3;
+      --warn: #9a3412; --warn-bg: #fff4ed; --soft: #e8eef6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.55rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 24px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 18px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 10px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 12px; }
+    label.item {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 8px 0; border-top: 1px dashed var(--line); font-size: 0.95rem;
+    }
+    label.item:first-of-type { border-top: none; padding-top: 0; }
+    label.item input { margin-top: 5px; flex-shrink: 0; }
+    .borrow { background: var(--go-bg); border-color: #bbf7d0; }
+    .avoid { background: var(--warn-bg); border-color: #fed7aa; }
+    .metric { background: var(--soft); }
+    #summary {
+      margin: 0; padding: 12px; border-radius: 8px; background: #fff;
+      border: 1px dashed #d6d3d1; white-space: pre-wrap; font-size: 0.92rem;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      border: 1px solid var(--line); background: #fff; border-radius: 6px;
+      padding: 8px 14px; cursor: pointer; font: inherit; font-size: 0.92rem;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button:hover { filter: brightness(1.03); }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 18px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>LLM Wiki → 产品取舍清单</h1>
+    <p class="lead">对照 Karpathy《LLM Wiki》做增量时用。勾选「准备借」和「明确不借」，再看验收是否写得清。说明见 <a href="README.md">README.md</a>；原文：<a href="https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f" target="_blank" rel="noopener">Gist</a>。可离线打开，不上传。</p>
+
+    <section class="borrow">
+      <h2>准备借（勾选你打算做的）</h2>
+      <p class="hint">这些对跨源综合、过期价、科目混淆更对症，不等于向量 Recall@k 自动上升。</p>
+      <label class="item"><input type="checkbox" data-group="borrow" value="实体/主材/供应商编译页，ingest 时更新">实体 / 主材 / 供应商编译页，新源 ingest 时更新</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="schema 约束写入字段与来源 id">schema（或 AGENTS 合同）约束写入字段与来源 id</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="双层检索：先编译页再 raw">双层检索：先编译页 / 目录，再下钻 raw</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="lint：过期当前值、未消歧矛盾">lint：过期「当前」值、未消歧矛盾、缺实体页</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="好的综合答归档回知识层">验收过的综合分析归档回知识层，供下次召回</label>
+    </section>
+
+    <section class="avoid">
+      <h2>明确不借（勾选你拒绝的）</h2>
+      <p class="hint">个人研究节奏和造价交付不是同一套 SLA。</p>
+      <label class="item"><input type="checkbox" data-group="avoid" value="宣布 drop RAG，只问 wiki">宣布 drop RAG，只对 wiki 提问</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="允许 LLM 改 raw 合同/结算">允许 LLM 改 raw 合同 / 结算 / 报价原件</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="用人在环慢 ingest 扛 T+1">完全用人在环、一份份慢 ingest 扛 T+1 监控</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="用 wiki 摘要代替 raw 引用抽检">用 wiki 摘要代替 raw 引用可追溯抽检</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="只用一个召回准确率糊弄评测">只用一个「召回准确率」同时代表综合成功与 raw 命中</label>
+    </section>
+
+    <section class="metric">
+      <h2>上线后至少看这四条</h2>
+      <p class="hint">勾选你写进评测或周报的观察项。写不出对照，就还不能说「召回因此提高了」。</p>
+      <label class="item"><input type="checkbox" data-group="metric" value="综合题一次可用对照">跨合同+签证+报价综合题的一次可用，有 RAG-only 对照</label>
+      <label class="item"><input type="checkbox" data-group="metric" value="当前有效价与最新 raw 一致率">「当前有效价」与最新 raw 一致率 / lint 拦截数</label>
+      <label class="item"><input type="checkbox" data-group="metric" value="引用仍能指回 raw">生成句引用仍能指回 raw（可追溯率不回退）</label>
+      <label class="item"><input type="checkbox" data-group="metric" value="编译页更新满足新鲜度">编译页更新延迟仍满足监控新鲜度，否则缩范围</label>
+    </section>
+
+    <section>
+      <h2>当前勾选摘要</h2>
+      <pre id="summary">尚未勾选。</pre>
+      <div class="actions">
+        <button type="button" class="primary" id="copy">复制摘要</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <footer>配合 daily-works 文章使用。不替代原文，也不替代你们自己的评测集。</footer>
+  </main>
+  <script>
+    const summary = document.getElementById("summary");
+    function lines(group, title) {
+      const vals = [...document.querySelectorAll(`input[data-group="${group}"]:checked`)].map((el) => "- " + el.value);
+      return vals.length ? title + "\n" + vals.join("\n") : "";
+    }
+    function render() {
+      const parts = [
+        lines("borrow", "准备借："),
+        lines("avoid", "明确不借："),
+        lines("metric", "验收观察：")
+      ].filter(Boolean);
+      summary.textContent = parts.length ? parts.join("\n\n") : "尚未勾选。";
+    }
+    document.querySelectorAll("input[type=checkbox]").forEach((el) => el.addEventListener("change", render));
+    document.getElementById("clear").addEventListener("click", () => {
+      document.querySelectorAll("input[type=checkbox]").forEach((el) => { el.checked = false; });
+      render();
+    });
+    document.getElementById("copy").addEventListener("click", async () => {
+      render();
+      try {
+        await navigator.clipboard.writeText(summary.textContent);
+        document.getElementById("copy").textContent = "已复制";
+        setTimeout(() => { document.getElementById("copy").textContent = "复制摘要"; }, 1200);
+      } catch (e) {
+        document.getElementById("copy").textContent = "复制失败，请手选";
+      }
+    });
+    render();
+  </script>
+</body>
+</html>
