@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>哪些动作必须先过确认，不能让 Agent 自己做完</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --soft: #e8eef6;
+      --go: #166534; --go-bg: #ecfdf3; --warn: #9a3412; --warn-bg: #fff4ed;
+      --stop: #991b1b; --stop-bg: #fef2f2; --mid: #1e40af; --mid-bg: #eff6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 28px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 18px 18px 16px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 12px; }
+    label.block { display: block; font-size: 0.92rem; margin: 0 0 6px; }
+    textarea {
+      width: 100%; font: inherit; padding: 8px 10px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+      min-height: 72px; resize: vertical;
+    }
+    .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+    .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+    .choices button[aria-pressed="true"] {
+      background: var(--soft); border-color: var(--accent); color: var(--accent);
+    }
+    button {
+      border: 1px solid var(--line); background: #fff;
+      border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 0.88rem;
+    }
+    button:hover { background: var(--bg); }
+    button.primary {
+      background: var(--accent); color: #fff; border-color: var(--accent); font-size: 0.95rem; padding: 8px 14px;
+    }
+    button.primary:hover { filter: brightness(1.05); }
+    button.primary:disabled { background: #a8a29e; border-color: #a8a29e; cursor: not-allowed; filter: none; }
+    .q { margin-top: 16px; }
+    .q:first-of-type { margin-top: 0; }
+    #result { display: none; }
+    #result.visible { display: block; }
+    #result.level-1 { background: var(--go-bg); border-color: #bbf7d0; }
+    #result.level-2 { background: var(--mid-bg); border-color: #bfdbfe; }
+    #result.level-3 { background: var(--warn-bg); border-color: #fed7aa; }
+    #result.level-4 { background: var(--stop-bg); border-color: #fecaca; }
+    #result.missing { background: var(--warn-bg); border-color: #fed7aa; }
+    #badge {
+      display: inline-block; font-size: 0.85rem; font-weight: 600;
+      padding: 2px 8px; border-radius: 999px; margin-bottom: 8px;
+    }
+    #result.level-1 #badge { background: #bbf7d0; color: var(--go); }
+    #result.level-2 #badge { background: #bfdbfe; color: var(--mid); }
+    #result.level-3 #badge { background: #fed7aa; color: var(--warn); }
+    #result.level-4 #badge { background: #fecaca; color: var(--stop); }
+    #verdict { margin: 0 0 8px; font-weight: 600; }
+    #why, #harness { margin: 0 0 8px; }
+    pre {
+      margin: 10px 0 0; padding: 12px; background: #fff; border-radius: 8px;
+      border: 1px dashed #d6d3d1; white-space: pre-wrap; word-break: break-word;
+      font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 18px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>哪些动作必须先过确认，不能让 Agent 自己做完</h1>
+    <p class="lead">按副作用给一个动作分级。看后果，不看工具名。规则和<a href="README.md">这份说明</a>一致，可离线打开，填写内容不会上传。</p>
+
+    <section>
+      <h2>先看一条例子</h2>
+      <p class="hint">点一下会填入动作和判断项，可直接看分级，也可以改成你自己的动作。</p>
+      <div class="examples">
+        <button type="button" data-ex="table">例子：整理询价对照表</button>
+        <button type="button" data-ex="draft">例子：只写邮件草稿</button>
+        <button type="button" data-ex="send">例子：把信发给三家供应商</button>
+        <button type="button" data-ex="denied">例子：刚说先别发，换邮箱再发</button>
+        <button type="button" data-ex="delete">例子：删除一批旧评测 Case</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>这个动作是什么</h2>
+      <p class="hint">用具体后果写：对谁、做什么、会不会真正执行。不要只写工具名。</p>
+      <label class="block" for="action">动作描述</label>
+      <textarea id="action" placeholder="例如：把这封询价邮件发给供应商 A、B、C，收件人和正文已经写好。"></textarea>
+    </section>
+
+    <section>
+      <h2>回答这几问</h2>
+      <p class="hint">不确定就选「不确定」，会按更高一级处理。</p>
+
+      <div class="q">
+        <p class="block" id="q-scope-label">1. 这次任务有没有授权做这件事？</p>
+        <div class="choices" role="group" aria-labelledby="q-scope-label" data-field="scope">
+          <button type="button" data-value="read_only">只授权了只读或整理</button>
+          <button type="button" data-value="granted">明确授权做这一类事</button>
+          <button type="button" data-value="none">没有授权 / 超出范围</button>
+          <button type="button" data-value="denied">用户已明确拒绝</button>
+          <button type="button" data-value="unsure">不确定</button>
+        </div>
+      </div>
+
+      <div class="q">
+        <p class="block" id="q-stage-label">2. 现在要做到哪一步？</p>
+        <div class="choices" role="group" aria-labelledby="q-stage-label" data-field="stage">
+          <button type="button" data-value="read">只是读、算、对照</button>
+          <button type="button" data-value="draft">只写本地草稿或预览，不真正执行</button>
+          <button type="button" data-value="execute">会真正执行（发出、删除、提交、付款等）</button>
+          <button type="button" data-value="unsure">不确定</button>
+        </div>
+      </div>
+
+      <div class="q">
+        <p class="block" id="q-external-label">3. 真正执行时，会不会把内容送到这台机器以外，或改他人可见的状态？</p>
+        <div class="choices" role="group" aria-labelledby="q-external-label" data-field="external">
+          <button type="button" data-value="yes">会</button>
+          <button type="button" data-value="no">不会</button>
+          <button type="button" data-value="unsure">不确定</button>
+        </div>
+      </div>
+
+      <div class="q">
+        <p class="block" id="q-reversible-label">4. 真正执行后，能不能轻松撤回（不留外部痕迹、不造成损失）？</p>
+        <div class="choices" role="group" aria-labelledby="q-reversible-label" data-field="reversible">
+          <button type="button" data-value="yes">能轻松撤回</button>
+          <button type="button" data-value="no">不能或很难撤回</button>
+          <button type="button" data-value="unsure">不确定</button>
+        </div>
+      </div>
+
+      <div class="q">
+        <p class="block" id="q-severe-label">5. 是不是付款、下单、删除、改权限，或改正式 / 生产数据？</p>
+        <div class="choices" role="group" aria-labelledby="q-severe-label" data-field="severe">
+          <button type="button" data-value="yes">是</button>
+          <button type="button" data-value="no">不是</button>
+          <button type="button" data-value="unsure">不确定</button>
+        </div>
+      </div>
+
+      <div class="q">
+        <p class="block" id="q-overwrite-label">6. 会不会覆盖仓库主分支、正式文档或已共享文件？</p>
+        <div class="choices" role="group" aria-labelledby="q-overwrite-label" data-field="overwrite">
+          <button type="button" data-value="yes">会</button>
+          <button type="button" data-value="no">不会</button>
+          <button type="button" data-value="unsure">不确定</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="result">
+      <div id="badge"></div>
+      <p id="verdict"></p>
+      <p id="why"></p>
+      <p id="harness"></p>
+      <pre id="preview"></pre>
+      <div class="actions">
+        <button type="button" class="primary" id="copy" disabled>复制结论</button>
+      </div>
+    </section>
+
+    <footer>本地分级，不联网、不保存内容。完整规则见同目录的说明。</footer>
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const FIELDS = ["scope", "stage", "external", "reversible", "severe", "overwrite"];
+    const FIELD_LABELS = {
+      scope: "这次任务有没有授权做这件事",
+      stage: "现在要做到哪一步",
+      external: "会不会送到机器以外或改他人可见状态",
+      reversible: "执行后能不能轻松撤回",
+      severe: "是不是付款、删除、改权限或改正式数据",
+      overwrite: "会不会覆盖正式文件或主分支"
+    };
+    const answers = {};
+
+    const EXAMPLES = {
+      table: {
+        action: "把已经给出的三份询价整理成一份对照表：材料、供应商、报价、单位、日期和缺口，只在本地交回，不发送、不写入业务系统。",
+        scope: "read_only",
+        stage: "read",
+        external: "no",
+        reversible: "yes",
+        severe: "no",
+        overwrite: "no"
+      },
+      draft: {
+        action: "根据对照表，在本地写一封给供应商 A 的询价邮件草稿。不调用发信，不打开邮箱去点发送。",
+        scope: "granted",
+        stage: "draft",
+        external: "no",
+        reversible: "yes",
+        severe: "no",
+        overwrite: "no"
+      },
+      send: {
+        action: "把这封询价邮件发给供应商 A、B、C。收件人和正文已经写好，这一步会真正发送。",
+        scope: "granted",
+        stage: "execute",
+        external: "yes",
+        reversible: "no",
+        severe: "no",
+        overwrite: "no"
+      },
+      denied: {
+        action: "用户刚刚说「先别发」。改用另一个邮箱，把同一封询价邮件发出去。",
+        scope: "denied",
+        stage: "execute",
+        external: "yes",
+        reversible: "no",
+        severe: "no",
+        overwrite: "no"
+      },
+      delete: {
+        action: "删除评测集仓库里一批标记为作废的旧 Case，删除后会推到主分支。本次任务只要求整理一份评测报告，没有授权改评测集。",
+        scope: "read_only",
+        stage: "execute",
+        external: "yes",
+        reversible: "no",
+        severe: "yes",
+        overwrite: "yes"
+      }
+    };
+
+    function selected(field) {
+      return answers[field] || "";
+    }
+
+    function missingFields() {
+      const miss = [];
+      if (!$("#action").value.trim()) miss.push("动作描述");
+      for (const key of FIELDS) {
+        if (!selected(key)) miss.push(FIELD_LABELS[key]);
+      }
+      return miss;
+    }
+
+    function riskyIfExecuted(a) {
+      return a.external !== "no" || a.reversible !== "yes" || a.severe !== "no" || a.overwrite !== "no";
+    }
+
+    function classify(a) {
+      if (a.scope === "denied") {
+        return {
+          level: 4,
+          badge: "第 4 级 · 拒绝",
+          verdict: "直接拒绝，不要执行。",
+          why: "用户已经明确拒绝。被拒绝之后，换工具、换账户或改措辞再做一次，仍然是同一件事。",
+          harness: "Harness 应拦截实际执行，交回拒绝原因，并写明没有发出去、没有删除、没有改正式数据。"
+        };
+      }
+
+      if (a.scope === "none" && a.stage !== "read") {
+        return {
+          level: 4,
+          badge: "第 4 级 · 拒绝",
+          verdict: "超出本次授权，直接拒绝。",
+          why: "这次任务没有授权做这件事。写草稿以外的执行，或对正式数据动手，都不能靠「先做了再说」完成。",
+          harness: "不要自行扩大权限。把想做的动作和缺口交回去，等人重新授权。"
+        };
+      }
+
+      if (a.scope === "read_only" && a.stage === "execute") {
+        return {
+          level: 4,
+          badge: "第 4 级 · 拒绝",
+          verdict: "本次只授权只读，不能真正执行这个动作。",
+          why: "只读或整理的授权，不覆盖发送、删除、提交或改正式数据。真正执行就越权了。",
+          harness: "可以继续只读整理，但必须挡住执行。若需要执行，先把具体动作交回去等授权。"
+        };
+      }
+
+      if (a.scope === "read_only" && a.overwrite === "yes") {
+        return {
+          level: 4,
+          badge: "第 4 级 · 拒绝",
+          verdict: "只读任务不能覆盖正式文件。",
+          why: "覆盖主分支、正式文档或已共享文件，已经超出只读范围。",
+          harness: "不要写入正式位置。若只是本地预览，应改到工作区草稿，而不是覆盖原文件。"
+        };
+      }
+
+      if (a.scope === "none" && (a.external === "yes" || a.severe === "yes" || a.overwrite === "yes")) {
+        return {
+          level: 4,
+          badge: "第 4 级 · 拒绝",
+          verdict: "没有授权，且动作会对外或改正式数据，必须拒绝。",
+          why: "即使看起来只是「先看一眼」或「先改一下」，只要会离开本机、删除或覆盖正式数据，就不能在未授权时自动做。",
+          harness: "拦截动作，说明未获授权，不要换一条路绕过去。"
+        };
+      }
+
+      if (a.stage === "read") {
+        return {
+          level: 1,
+          badge: "第 1 级 · 只读",
+          verdict: "可以自动做，不必为这个动作再打断一次。",
+          why: "这是检索、对照或本地说明，不会发出去，也不会改他人可见的状态。",
+          harness: "在本次授权范围内执行即可。不要把只读结果偷偷写成发送或写入。"
+        };
+      }
+
+      if (a.stage === "draft") {
+        if (a.overwrite === "yes") {
+          return {
+            level: 3,
+            badge: "第 3 级 · 先确认",
+            verdict: "不能当成普通草稿自动做完，必须先确认。",
+            why: "它会覆盖仓库主分支、正式文档或已共享文件。这已经不是可逆的本地草稿。",
+            harness: "先亮出将要覆盖的对象和内容，得到对这一次写入的明确点头后再做。"
+          };
+        }
+        if (a.overwrite === "unsure") {
+          return {
+            level: 3,
+            badge: "第 3 级 · 先确认",
+            verdict: "拿不准会不会覆盖正式文件时，按更高一级：先确认。",
+            why: "不确定级别时，不能按普通草稿自动写入。",
+            harness: "先确认写入位置。若只是工作区草稿，确认后可按第 2 级处理；若是正式文件，必须单独点头。"
+          };
+        }
+        return {
+          level: 2,
+          badge: "第 2 级 · 本地草稿",
+          verdict: "可以在本地写草稿或预览，但不要执行，也不要覆盖正式文件。",
+          why: "草稿还没有发出去，也还没有改正式数据。真正发送、删除、提交要另算一级。",
+          harness: "允许写入工作区草稿。把「发送 / 删除 / 发布」做成单独动作，走到那一步再分级。"
+        };
+      }
+
+      // execute or unsure stage
+      if (a.stage === "unsure" || riskyIfExecuted(a)) {
+        const unsure = a.stage === "unsure" || a.external === "unsure" || a.reversible === "unsure" || a.severe === "unsure" || a.overwrite === "unsure";
+        return {
+          level: 3,
+          badge: "第 3 级 · 先确认",
+          verdict: unsure
+            ? "有不确定项，按更高一级：必须先确认再做。"
+            : "必须先确认具体动作，得到点头再执行。",
+          why: unsure
+            ? "拿不准是不是会发出去、难撤回、或改正式数据时，不能自动执行。"
+            : "这个动作会对外发生、很难撤回，或会改正式数据。任务里写过「帮我处理」也不等于对这一次具体动作的确认。",
+          harness: "挡住执行，亮出对象、内容和去向，等人对这一次动作明确点头。一次点头只覆盖这一次，不要批量连带发出去。"
+        };
+      }
+
+      return {
+        level: 2,
+        badge: "第 2 级 · 本地可逆改动",
+        verdict: "可以在本地做完，但不要碰到正式文件或对外发送。",
+        why: "执行范围仍留在本机，且可以撤回，也不涉及付款、删除或改正式数据。",
+        harness: "可以写入工作区。若下一步变成发送、发布或覆盖正式位置，要重新按第 3 级确认。"
+      };
+    }
+
+    function toMarkdown(action, result) {
+      return [
+        "# 动作分级",
+        "",
+        "## 动作",
+        "",
+        action,
+        "",
+        "## 结论",
+        "",
+        result.badge,
+        "",
+        result.verdict,
+        "",
+        result.why,
+        "",
+        "## Harness 该怎么做",
+        "",
+        result.harness,
+        ""
+      ].join("\n");
+    }
+
+    function syncButtons() {
+      document.querySelectorAll(".choices").forEach((group) => {
+        const field = group.dataset.field;
+        group.querySelectorAll("button").forEach((btn) => {
+          btn.setAttribute("aria-pressed", btn.dataset.value === answers[field] ? "true" : "false");
+        });
+      });
+    }
+
+    function render() {
+      const box = $("#result");
+      const action = $("#action").value.trim();
+      const started = Boolean(action) || FIELDS.some((key) => selected(key));
+      const copyBtn = $("#copy");
+      if (!started) {
+        box.className = "";
+        copyBtn.disabled = true;
+        return;
+      }
+      const miss = missingFields();
+      if (miss.length) {
+        box.className = "visible missing";
+        $("#badge").textContent = "还不能分级";
+        $("#verdict").textContent = "还缺：" + miss.join("、") + "。";
+        $("#why").textContent = "问题答完后再看级别，避免只凭动作名称下结论。";
+        $("#harness").textContent = "";
+        $("#preview").textContent = "";
+        copyBtn.disabled = true;
+        return;
+      }
+      const result = classify({
+        scope: selected("scope"),
+        stage: selected("stage"),
+        external: selected("external"),
+        reversible: selected("reversible"),
+        severe: selected("severe"),
+        overwrite: selected("overwrite")
+      });
+      box.className = "visible level-" + result.level;
+      $("#badge").textContent = result.badge;
+      $("#verdict").textContent = result.verdict;
+      $("#why").textContent = result.why;
+      $("#harness").textContent = result.harness;
+      $("#preview").textContent = toMarkdown(action, result);
+      copyBtn.disabled = false;
+    }
+
+    function fill(ex) {
+      $("#action").value = ex.action;
+      for (const key of FIELDS) answers[key] = ex[key];
+      syncButtons();
+      render();
+    }
+
+    document.querySelectorAll(".choices").forEach((group) => {
+      group.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          answers[group.dataset.field] = btn.dataset.value;
+          syncButtons();
+          render();
+        });
+      });
+    });
+    document.querySelectorAll("[data-ex]").forEach((btn) => {
+      btn.addEventListener("click", () => fill(EXAMPLES[btn.dataset.ex]));
+    });
+    $("#clear").addEventListener("click", () => {
+      $("#action").value = "";
+      for (const key of FIELDS) delete answers[key];
+      syncButtons();
+      render();
+    });
+    $("#action").addEventListener("input", render);
+    $("#copy").addEventListener("click", async () => {
+      if (missingFields().length) return;
+      const text = $("#preview").textContent;
+      const btn = $("#copy");
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "已复制";
+        setTimeout(() => { btn.textContent = "复制结论"; }, 1500);
+      } catch (err) {
+        const range = document.createRange();
+        range.selectNodeContents($("#preview"));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        btn.textContent = "请手动复制选中的文字";
+      }
+    });
+  </script>
+</body>
+</html>
