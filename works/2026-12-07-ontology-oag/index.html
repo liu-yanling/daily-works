@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本体论 OAG → 产品取舍清单</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --go: #166534; --go-bg: #ecfdf3;
+      --warn: #9a3412; --warn-bg: #fff4ed; --soft: #e8eef6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.55rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 24px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 18px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 10px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 12px; }
+    label.item {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 8px 0; border-top: 1px dashed var(--line); font-size: 0.95rem;
+    }
+    label.item:first-of-type { border-top: none; padding-top: 0; }
+    label.item input { margin-top: 5px; flex-shrink: 0; }
+    .borrow { background: var(--go-bg); border-color: #bbf7d0; }
+    .avoid { background: var(--warn-bg); border-color: #fed7aa; }
+    .metric { background: var(--soft); }
+    #summary {
+      margin: 0; padding: 12px; border-radius: 8px; background: #fff;
+      border: 1px dashed #d6d3d1; white-space: pre-wrap; font-size: 0.92rem;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      border: 1px solid var(--line); background: #fff; border-radius: 6px;
+      padding: 8px 14px; cursor: pointer; font: inherit; font-size: 0.92rem;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button:hover { filter: brightness(1.03); }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 18px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>本体论 OAG → 产品取舍清单</h1>
+    <p class="lead">对照 Xinhe Liu《Palantir Ontology》里的 OAG，以及 OG-RAG 的检索侧思路做增量时用。勾选「准备借」和「明确不借」，再看验收。说明见 <a href="README.md">README.md</a>；主文：<a href="https://xinheliu.github.io/writing/palantir-ontology-zh/" target="_blank" rel="noopener">xinheliu.github.io</a>。可离线打开，不上传。</p>
+
+    <section class="borrow">
+      <h2>准备借（勾选你打算做的）</h2>
+      <p class="hint">这些对科目混淆、跨对象断链、口径多套更对症；不等于 embedding Recall@k 自动上升。</p>
+      <label class="item"><input type="checkbox" data-group="borrow" value="造价轻量本体：项目/合同/主材/供应商/签证/结算">造价轻量本体：项目 / 合同 / 主材 / 供应商 / 签证 / 结算</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="查询：术语归一→对象定位→关系扩展→raw">查询：术语归一 → 对象定位 → 关系扩展 → raw 下钻</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="均价/超支/预警阈值走规则函数">均价 / 超支 / 预警阈值走规则或函数，不让模型心算</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="对象属性与编译页双写，都带来源 id">对象属性与 Wiki 编译页双写，都带来源 id</label>
+      <label class="item"><input type="checkbox" data-group="borrow" value="查不到口径就澄清，不近似硬答">官方口径确认不了就澄清，不拿相近段落硬答</label>
+    </section>
+
+    <section class="avoid">
+      <h2>明确不借（勾选你拒绝的）</h2>
+      <p class="hint">没有 Owner 的伪本体，比烂向量更危险。</p>
+      <label class="item"><input type="checkbox" data-group="avoid" value="为了有 OAG 上重物化中台">为了「有 OAG」先上重物化对象中台</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="宣布丢掉向量 RAG">宣布丢掉向量 RAG，只问对象图</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="用对象摘要代替 raw 引用抽检">用对象摘要代替 raw 引用可追溯抽检</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="把论文55%写成产品承诺">把 OG-RAG 论文的约 55% 事实召回写成产品承诺</label>
+      <label class="item"><input type="checkbox" data-group="avoid" value="无 Owner 仍强行维护全库 Schema">无 Schema Owner / 变更流程仍强行维护全库本体</label>
+    </section>
+
+    <section class="metric">
+      <h2>上线后至少看这四条</h2>
+      <p class="hint">勾选你写进评测或周报的观察项。写不出对照，就还不能说「召回因此又提高了」。</p>
+      <label class="item"><input type="checkbox" data-group="metric" value="关系题/口径题一次可用对照">关系题 / 口径题一次可用，有纯向量基线对照</label>
+      <label class="item"><input type="checkbox" data-group="metric" value="科目混淆与张冠李戴下降">科目混淆、供应商张冠李戴的误召回是否下降</label>
+      <label class="item"><input type="checkbox" data-group="metric" value="引用仍能指回 raw">生成句仍能指回 raw；对象字段能展开到来源 id</label>
+      <label class="item"><input type="checkbox" data-group="metric" value="Schema 有 Owner 且可下线过时字段">Schema 有 Owner；过时字段能下线，否则缩回 Wiki+RAG</label>
+    </section>
+
+    <section>
+      <h2>当前勾选摘要</h2>
+      <pre id="summary">尚未勾选。</pre>
+      <div class="actions">
+        <button type="button" class="primary" id="copy">复制摘要</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <footer>配合 daily-works 文章使用。不替代原文，也不替代你们自己的评测集。OAG = Ontology-Augmented Generation，不是 Open Academic Graph。</footer>
+  </main>
+  <script>
+    const summary = document.getElementById("summary");
+    function lines(group, title) {
+      const vals = [...document.querySelectorAll(`input[data-group="${group}"]:checked`)].map((el) => "- " + el.value);
+      return vals.length ? title + "\n" + vals.join("\n") : "";
+    }
+    function render() {
+      const parts = [
+        lines("borrow", "准备借："),
+        lines("avoid", "明确不借："),
+        lines("metric", "验收观察：")
+      ].filter(Boolean);
+      summary.textContent = parts.length ? parts.join("\n\n") : "尚未勾选。";
+    }
+    document.querySelectorAll("input[type=checkbox]").forEach((el) => el.addEventListener("change", render));
+    document.getElementById("clear").addEventListener("click", () => {
+      document.querySelectorAll("input[type=checkbox]").forEach((el) => { el.checked = false; });
+      render();
+    });
+    document.getElementById("copy").addEventListener("click", async () => {
+      render();
+      try {
+        await navigator.clipboard.writeText(summary.textContent);
+        document.getElementById("copy").textContent = "已复制";
+        setTimeout(() => { document.getElementById("copy").textContent = "复制摘要"; }, 1200);
+      } catch (e) {
+        document.getElementById("copy").textContent = "复制失败，请手动选中";
+      }
+    });
+  </script>
+</body>
+</html>
