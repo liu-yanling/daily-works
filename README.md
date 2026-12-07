@@ -16,3 +16,4 @@
 | 2026-12-05 | [一条评测 Case 怎样才算能用](works/2026-12-05-eval-case-card/README.md) |
 | 2026-12-06 | [给 Subagent 的任务书怎样才算能开工](works/2026-12-06-subagent-brief/README.md) |
 | 2026-12-07 | [哪些动作必须先过确认，不能让 Agent 自己做完](works/2026-12-07-confirm-before-act/README.md) |
+| 2026-12-07 | [Karpathy 的 LLM Wiki，能不能把 RAG 召回做准](works/2026-12-07-karpathy-llm-wiki/README.md) |
