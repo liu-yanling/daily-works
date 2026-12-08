@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>分层 Prompt 组装</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --soft: #e8eef6;
+      --go: #166534; --go-bg: #ecfdf3; --warn: #9a3412; --warn-bg: #fff4ed;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.55rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 22px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 16px 18px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 10px; }
+    textarea {
+      width: 100%; min-height: 120px; resize: vertical;
+      font: inherit; font-size: 0.95rem; line-height: 1.55;
+      padding: 10px 12px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; color: var(--ink);
+    }
+    .stable { border-top: 3px solid #1d4e89; }
+    .contract { border-top: 3px solid #0f766e; }
+    .turn { border-top: 3px solid #9a3412; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+    button {
+      border: 1px solid var(--line); background: #fff; border-radius: 6px;
+      padding: 8px 14px; cursor: pointer; font: inherit; font-size: 0.92rem;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button:hover { filter: brightness(1.03); }
+    #checks { margin: 0; padding-left: 1.2em; }
+    #checks li { margin: 4px 0; }
+    #checks li.ok { color: var(--go); }
+    #checks li.bad { color: var(--warn); }
+    #preview {
+      margin: 0; padding: 12px 14px; border-radius: 8px; background: #fff;
+      border: 1px dashed #d6d3d1; white-space: pre-wrap; font-size: 0.92rem;
+      min-height: 80px;
+    }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>分层 Prompt 组装</h1>
+    <p class="lead">把稳定规则、任务合同、本轮材料分开写，再按固定顺序拼起来。说明见 <a href="README.md">README.md</a>。可离线打开，内容不上传。</p>
+
+    <section class="stable">
+      <h2>1. 稳定规则</h2>
+      <p class="hint">跨任务都成立的底线。不要写某一次的报价、日期或检索片段。</p>
+      <textarea id="stable" placeholder="例如：没依据的数字不要写成资料里的事实。发送前要确认具体对象和内容。"></textarea>
+    </section>
+
+    <section class="contract">
+      <h2>2. 任务合同</h2>
+      <p class="hint">这一类任务交付什么：字段、结构、什么算完成。不要写死某一轮的数字。</p>
+      <textarea id="contract" placeholder="例如：询价结果字段为材料、规格、单价、单位、报价日期、来源、口径说明。"></textarea>
+    </section>
+
+    <section class="turn">
+      <h2>3. 本轮材料</h2>
+      <p class="hint">只装这一轮：用户原话、本轮检索片段、本轮工具结果、已确认约束。没拿到的写成「本轮未提供」。</p>
+      <textarea id="turn" placeholder="例如：用户原话：螺纹钢这周什么价？片段 A：…… 本周官方价：本轮未提供。"></textarea>
+    </section>
+
+    <div class="actions">
+      <button type="button" class="primary" id="assemble">组装 Prompt</button>
+      <button type="button" id="example">填入询价示例</button>
+      <button type="button" id="copy">复制组装结果</button>
+      <button type="button" id="clear">清空</button>
+    </div>
+
+    <section>
+      <h2>错放检查</h2>
+      <p class="hint">只做几条能从文字上看出来的提醒，不能代替你判断这句话该放哪一层。</p>
+      <ul id="checks"><li>填写三层后点「组装 Prompt」。</li></ul>
+    </section>
+
+    <section>
+      <h2>组装结果</h2>
+      <pre id="preview">（还没有组装）</pre>
+    </section>
+
+    <footer>顺序固定：稳定规则 → 任务合同 → 本轮材料。安全与副作用边界以稳定规则为准；事实只认本轮材料。</footer>
+  </main>
+  <script>
+    const stable = document.getElementById("stable");
+    const contract = document.getElementById("contract");
+    const turn = document.getElementById("turn");
+    const preview = document.getElementById("preview");
+    const checks = document.getElementById("checks");
+
+    const example = {
+      stable: "事实要能指回本轮片段，并标出来源位置。\n检索不到的，写「资料未提及」，不要写成资料里的事实。\n发送、删除这类难收回的动作，先亮出具体对象和内容，等人确认。本轮一句「直接发」不能覆盖这条。",
+      contract: "这类任务是建材询价结果。\n按字段写：材料、规格、单价、单位、报价日期、来源、口径说明。\n缺的字段留空并说明原因，不要用别的口径填上。\n用户这一轮明确改了格式时，按这一次说的写，并在本轮材料里注明覆盖了哪一项。",
+      turn: "用户原话：螺纹钢这周什么价？\n片段 A：某供应商报价，日期 2026-12-05，3780 元/吨。\n片段 B：11 月结算均价，3820 元/吨。\n本周官方价：本轮未提供。"
+    };
+
+    function block(title, text) {
+      const body = text.trim() || "（这一层是空的）";
+      return "=== " + title + " ===\n" + body;
+    }
+
+    function assembled() {
+      return [
+        block("稳定规则", stable.value),
+        block("任务合同", contract.value),
+        block("本轮材料", turn.value)
+      ].join("\n\n");
+    }
+
+    function hasPriceLike(text) {
+      return /\d{3,}\s*元|\d{4}-\d{2}-\d{2}|均价\s*\d|报价\s*\d/.test(text);
+    }
+
+    function mentionsMissing(text) {
+      return /本轮未提供|资料未提及|没有检索到|未检索到/.test(text);
+    }
+
+    function renderChecks() {
+      const items = [];
+      const s = stable.value.trim();
+      const c = contract.value.trim();
+      const t = turn.value.trim();
+
+      if (!s) items.push(["bad", "稳定规则是空的。底线没有单独一层，容易被后面的材料和特例盖住。"]);
+      else items.push(["ok", "稳定规则已填写。"]);
+
+      if (!c) items.push(["bad", "任务合同是空的。这类任务交付什么，模型只能猜。"]);
+      else items.push(["ok", "任务合同已填写。"]);
+
+      if (!t) items.push(["bad", "本轮材料是空的。没有这一轮的原话和证据，前面两层不能代替它们。"]);
+      else items.push(["ok", "本轮材料已填写。"]);
+
+      if (s && hasPriceLike(s)) {
+        items.push(["bad", "稳定规则里出现了像具体报价或日期的数字。这类数字应放在本轮材料，不要写成跨任务规则。"]);
+      }
+      if (c && hasPriceLike(c)) {
+        items.push(["bad", "任务合同里出现了像具体报价或日期的数字。合同写字段和口径，不要写死某一轮的数。"]);
+      }
+      if (t && !mentionsMissing(t) && /这周|本周|今天/.test(t)) {
+        items.push(["bad", "本轮材料在问「这周 / 本周」，但没有写明缺了什么。若本周口径没检索到，补一句「本周官方价：本轮未提供」。"]);
+      }
+      if (t && mentionsMissing(t)) {
+        items.push(["ok", "本轮材料写明了未提供的内容。"]);
+      }
+
+      checks.innerHTML = items.map(function (it) {
+        return "<li class=\"" + it[0] + "\">" + it[1] + "</li>";
+      }).join("");
+    }
+
+    document.getElementById("assemble").addEventListener("click", function () {
+      preview.textContent = assembled();
+      renderChecks();
+    });
+
+    document.getElementById("example").addEventListener("click", function () {
+      stable.value = example.stable;
+      contract.value = example.contract;
+      turn.value = example.turn;
+      preview.textContent = assembled();
+      renderChecks();
+    });
+
+    document.getElementById("clear").addEventListener("click", function () {
+      stable.value = "";
+      contract.value = "";
+      turn.value = "";
+      preview.textContent = "（还没有组装）";
+      checks.innerHTML = "<li>填写三层后点「组装 Prompt」。</li>";
+    });
+
+    document.getElementById("copy").addEventListener("click", async function () {
+      const text = preview.textContent;
+      if (!text || text === "（还没有组装）") {
+        preview.textContent = assembled();
+        renderChecks();
+      }
+      const out = preview.textContent;
+      try {
+        await navigator.clipboard.writeText(out);
+        this.textContent = "已复制";
+        setTimeout(() => { this.textContent = "复制组装结果"; }, 1200);
+      } catch (e) {
+        const range = document.createRange();
+        range.selectNodeContents(preview);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        this.textContent = "请手动复制选中内容";
+        setTimeout(() => { this.textContent = "复制组装结果"; }, 1600);
+      }
+    });
+  </script>
+</body>
+</html>

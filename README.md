@@ -18,3 +18,4 @@
 | 2026-12-07 | [哪些动作必须先过确认，不能让 Agent 自己做完](works/2026-12-07-confirm-before-act/README.md) |
 | 2026-12-07 | [Karpathy 的 LLM Wiki，能不能把 RAG 召回做准](works/2026-12-07-karpathy-llm-wiki/README.md) |
 | 2026-12-07 | [本体论与 OAG，能不能再抬一截 RAG 召回](works/2026-12-07-ontology-oag/README.md) |
+| 2026-12-08 | [分层 Prompt 怎么拆：稳定规则、任务合同、本轮材料](works/2026-12-08-prompt-layers/README.md) |
