@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent 循环该不该停</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --soft: #e8eef6;
+      --go: #166534; --go-bg: #ecfdf3; --warn: #9a3412; --warn-bg: #fff4ed;
+      --stop: #1e3a5f; --stop-bg: #eef3f8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.55rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 22px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 16px 18px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 10px; }
+    label.budget { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    input[type="number"] {
+      width: 5.5rem; font: inherit; padding: 6px 8px;
+      border: 1px solid var(--line); border-radius: 6px; background: #fff;
+    }
+    .step {
+      border: 1px solid var(--line); border-radius: 10px;
+      padding: 12px; margin: 0 0 10px; background: #fff;
+    }
+    .step-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .step-head strong { font-size: 0.95rem; }
+    textarea {
+      width: 100%; min-height: 68px; resize: vertical;
+      font: inherit; font-size: 0.95rem; line-height: 1.55;
+      padding: 8px 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fffdf8; color: var(--ink);
+    }
+    .choices { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+    .choices label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+    button {
+      border: 1px solid var(--line); background: #fff; border-radius: 6px;
+      padding: 8px 14px; cursor: pointer; font: inherit; font-size: 0.92rem;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.linkish { border: none; background: transparent; color: var(--accent); padding: 0; }
+    #verdict {
+      border-radius: 10px; padding: 12px 14px; border: 1px solid var(--line);
+      background: #fff;
+    }
+    #verdict.continue { background: var(--soft); border-color: #c9d7ea; }
+    #verdict.deliver { background: var(--go-bg); border-color: #bbf7d0; }
+    #verdict.handoff { background: var(--warn-bg); border-color: #fed7aa; }
+    #verdict h3 { margin: 0 0 6px; font-size: 1.15rem; }
+    #verdict p { margin: 0; }
+    ol.order { margin: 8px 0 0; padding-left: 1.2em; color: var(--muted); font-size: 0.92rem; }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Agent 循环该不该停</h1>
+    <p class="lead">记下每一步工具返回之后的情况，判断继续、停并交付，还是停并交接。说明见 <a href="README.md">README.md</a>。可离线打开，内容不上传。</p>
+
+    <section>
+      <h2>本轮预算</h2>
+      <p class="hint">这一轮循环允许的工具调用次数。到了上限、完成条件仍未满足，就停并交接。</p>
+      <label class="budget">工具调用上限
+        <input id="budget" type="number" min="1" max="20" value="4">
+        次
+      </label>
+    </section>
+
+    <section>
+      <h2>轨迹</h2>
+      <p class="hint">一步对应一次工具返回。结果看有没有新信息；完成条件看这一步之后，这类任务事先说好的交付条件是否已经满足。</p>
+      <div id="steps"></div>
+      <div class="actions">
+        <button type="button" id="add">加一步</button>
+        <button type="button" id="example">填入询价示例</button>
+        <button type="button" class="primary" id="judge">判断该不该停</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>结论</h2>
+      <div id="verdict"><p>记下轨迹后点「判断该不该停」。</p></div>
+      <ol class="order">
+        <li>先看完成条件：已经满足，就停并交付。</li>
+        <li>再看最近是否连续两步没有新进展：是，就停并交接。</li>
+        <li>最后看预算：步数达到上限，就停并交接。</li>
+        <li>以上都不是：继续。若上一步无新进展，提醒下一步不要原样再调。</li>
+      </ol>
+    </section>
+
+    <footer>停并交付和停并交接都是停。前者交出能用的结果，后者交出已有证据、缺口和卡点。</footer>
+  </main>
+  <script>
+    const stepsEl = document.getElementById("steps");
+    const verdict = document.getElementById("verdict");
+    const budgetInput = document.getElementById("budget");
+
+    function stepNode(index, data) {
+      const wrap = document.createElement("div");
+      wrap.className = "step";
+      wrap.innerHTML =
+        '<div class="step-head"><strong>第 ' + index + ' 步</strong>' +
+        '<button type="button" class="linkish remove">删除</button></div>' +
+        '<textarea placeholder="这一步做了什么，返回了什么"></textarea>' +
+        '<div class="choices" data-group="result">' +
+          '<span>结果：</span>' +
+          '<label><input type="radio" value="new"> 拿到新信息</label>' +
+          '<label><input type="radio" value="repeat"> 和前面重复，或空</label>' +
+          '<label><input type="radio" value="fail"> 失败</label>' +
+        '</div>' +
+        '<div class="choices" data-group="contract">' +
+          '<span>完成条件：</span>' +
+          '<label><input type="radio" value="no"> 未满足</label>' +
+          '<label><input type="radio" value="yes"> 已满足，可以交付</label>' +
+        '</div>';
+      const name = "step-" + Math.random().toString(36).slice(2);
+      wrap.querySelectorAll('[data-group="result"] input').forEach(function (el) { el.name = name + "-result"; });
+      wrap.querySelectorAll('[data-group="contract"] input').forEach(function (el) { el.name = name + "-contract"; });
+      if (data) {
+        wrap.querySelector("textarea").value = data.text || "";
+        if (data.result) {
+          const r = wrap.querySelector('[data-group="result"] input[value="' + data.result + '"]');
+          if (r) r.checked = true;
+        }
+        if (data.contract) {
+          const c = wrap.querySelector('[data-group="contract"] input[value="' + data.contract + '"]');
+          if (c) c.checked = true;
+        }
+      }
+      wrap.querySelector(".remove").addEventListener("click", function () {
+        wrap.remove();
+        renumber();
+      });
+      return wrap;
+    }
+
+    function renumber() {
+      const nodes = stepsEl.querySelectorAll(".step");
+      nodes.forEach(function (node, i) {
+        node.querySelector("strong").textContent = "第 " + (i + 1) + " 步";
+      });
+    }
+
+    function addStep(data) {
+      const index = stepsEl.querySelectorAll(".step").length + 1;
+      stepsEl.appendChild(stepNode(index, data));
+    }
+
+    function readSteps() {
+      return Array.from(stepsEl.querySelectorAll(".step")).map(function (node) {
+        const result = node.querySelector('[data-group="result"] input:checked');
+        const contract = node.querySelector('[data-group="contract"] input:checked');
+        return {
+          text: node.querySelector("textarea").value.trim(),
+          result: result ? result.value : "",
+          contract: contract ? contract.value : ""
+        };
+      });
+    }
+
+    function noProgress(step) {
+      return step.result === "repeat" || step.result === "fail";
+    }
+
+    function judge(steps, budget) {
+      if (steps.length === 0) {
+        return { kind: "", title: "还没有步骤", reason: "先加一步，或填入询价示例。" };
+      }
+      const missing = steps.some(function (s) { return !s.result || !s.contract; });
+      if (missing) {
+        return { kind: "", title: "还有步骤没选完", reason: "每一步都要选结果，以及完成条件是否已满足。" };
+      }
+
+      const metAt = steps.findIndex(function (s) { return s.contract === "yes"; });
+      if (metAt !== -1) {
+        return {
+          kind: "deliver",
+          title: "停并交付",
+          reason: "第 " + (metAt + 1) + " 步已经标明完成条件满足。后面即使还能再调工具，也不要为了「再确认一次」继续空转。交出去的是能用的结果。"
+        };
+      }
+
+      let trailing = 0;
+      for (let i = steps.length - 1; i >= 0; i--) {
+        if (noProgress(steps[i])) trailing++;
+        else break;
+      }
+      if (trailing >= 2) {
+        return {
+          kind: "handoff",
+          title: "停并交接",
+          reason: "最近连续 " + trailing + " 步没有新进展（重复、空结果或失败），完成条件仍未满足。再原样调用不会多出依据。把已有证据、没拿到什么、卡在哪交回去。"
+        };
+      }
+
+      if (steps.length >= budget) {
+        return {
+          kind: "handoff",
+          title: "停并交接",
+          reason: "已经记了 " + steps.length + " 步，达到本轮上限 " + budget + "，完成条件仍未满足。预算是产品规则，到了就停，把现场交回去。"
+        };
+      }
+
+      const last = steps[steps.length - 1];
+      if (noProgress(last)) {
+        return {
+          kind: "continue",
+          title: "可以继续，但不要原样再来一次",
+          reason: "上一步没有新进展，但还没连续两次，预算也还有。下一步换参数、换工具或换口径。"
+        };
+      }
+      return {
+        kind: "continue",
+        title: "继续",
+        reason: "完成条件还没满足，最近一步有新信息，预算也没用完。可以进入下一步。"
+      };
+    }
+
+    function render() {
+      const budget = Math.max(1, parseInt(budgetInput.value, 10) || 1);
+      const result = judge(readSteps(), budget);
+      verdict.className = result.kind || "";
+      verdict.innerHTML = "<h3>" + result.title + "</h3><p>" + result.reason + "</p>";
+    }
+
+    document.getElementById("add").addEventListener("click", function () { addStep(); });
+    document.getElementById("judge").addEventListener("click", render);
+    document.getElementById("clear").addEventListener("click", function () {
+      stepsEl.innerHTML = "";
+      budgetInput.value = "4";
+      addStep();
+      verdict.className = "";
+      verdict.innerHTML = "<p>记下轨迹后点「判断该不该停」。</p>";
+    });
+    document.getElementById("example").addEventListener("click", function () {
+      stepsEl.innerHTML = "";
+      budgetInput.value = "4";
+      addStep({
+        text: "检索「螺纹钢 本周价格」→ 某供应商 2026-12-05 报价 3780 元/吨。还不是本周口径，缺口也还没写进结果。",
+        result: "new",
+        contract: "no"
+      });
+      addStep({
+        text: "同一检索词再搜 → 还是这一条。",
+        result: "repeat",
+        contract: "no"
+      });
+      addStep({
+        text: "换词「螺纹钢 今日行情」→ 仍是 12 月 5 日那条，并确认没有本周官方价。结果已写明「本周资料未提及」，并保留这条的日期和来源。",
+        result: "new",
+        contract: "yes"
+      });
+      render();
+    });
+
+    addStep();
+  </script>
+</body>
+</html>
