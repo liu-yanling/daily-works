@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工具说明缺了哪一块</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fffdf8; --ink: #1c1917; --muted: #57534e;
+      --line: #e7e0d4; --accent: #1d4e89; --soft: #e8eef6;
+      --go: #166534; --go-bg: #ecfdf3; --warn: #9a3412; --warn-bg: #fff4ed;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.55rem; line-height: 1.3; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 22px; }
+    section {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 16px 18px; margin-bottom: 14px;
+    }
+    h2 { font-size: 1rem; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 0.92rem; margin: 0 0 10px; }
+    label.field { display: block; margin: 0 0 12px; font-size: 0.95rem; }
+    label.field span { display: block; margin-bottom: 4px; }
+    input[type="text"], textarea {
+      width: 100%; font: inherit; font-size: 0.95rem; line-height: 1.55;
+      padding: 8px 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; color: var(--ink);
+    }
+    textarea { min-height: 72px; resize: vertical; background: #fffdf8; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; }
+    button {
+      border: 1px solid var(--line); background: #fff; border-radius: 6px;
+      padding: 8px 14px; cursor: pointer; font: inherit; font-size: 0.92rem;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    #verdict {
+      border-radius: 10px; padding: 12px 14px; border: 1px solid var(--line); background: #fff;
+    }
+    #verdict.ok { background: var(--go-bg); border-color: #bbf7d0; }
+    #verdict.gap { background: var(--warn-bg); border-color: #fed7aa; }
+    #verdict h3 { margin: 0 0 6px; font-size: 1.15rem; }
+    #verdict ul { margin: 6px 0 0; padding-left: 1.2em; }
+    pre {
+      white-space: pre-wrap; word-break: break-word;
+      background: #fff; border: 1px solid var(--line); border-radius: 8px;
+      padding: 12px; font: 0.92rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      margin: 10px 0 0;
+    }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>工具说明缺了哪一块</h1>
+    <p class="lead">按四块填写一条给 Agent 的工具说明。检查它能不能让模型选对工具、填对参数、把空结果和失败分开读。规则见 <a href="README.md">README.md</a>。可离线打开，内容不上传。</p>
+
+    <section>
+      <h2>工具</h2>
+      <label class="field"><span>工具名</span><input id="name" type="text" placeholder="例如：供应商报价查询"></label>
+      <label class="field"><span>做什么</span><textarea id="does" placeholder="一个动词加对象，写清查的是哪一类记录"></textarea></label>
+    </section>
+
+    <section>
+      <h2>何时用，何时不用</h2>
+      <p class="hint">何时不用里要点名容易混淆的相邻工具，并写出边界。</p>
+      <label class="field"><span>何时用</span><textarea id="whenUse" placeholder="什么问题该调这个工具"></textarea></label>
+      <label class="field"><span>何时不用</span><textarea id="whenNot" placeholder="不要用它回答什么；相邻工具叫什么"></textarea></label>
+    </section>
+
+    <section>
+      <h2>参数从哪来</h2>
+      <p class="hint">每个参数写明必填还是可选，以及值来自用户原话、上游步骤，还是允许的默认。模型不许补的，写出来。</p>
+      <label class="field"><span>参数</span><textarea id="params" placeholder="材料名称：必填，来自用户原话。日期：可选，用户没说时不要填当天。"></textarea></label>
+    </section>
+
+    <section>
+      <h2>返回怎么读</h2>
+      <p class="hint">命中、空结果、失败分开写。空是查过了没有记录；失败是工具没跑成。</p>
+      <label class="field"><span>命中</span><textarea id="hit" placeholder="哪些字段是资料里的事实"></textarea></label>
+      <label class="field"><span>空结果</span><textarea id="empty" placeholder="没有符合条件的记录时，返回什么"></textarea></label>
+      <label class="field"><span>失败</span><textarea id="fail" placeholder="超时、无权限、参数非法时，返回什么"></textarea></label>
+      <div class="actions">
+        <button type="button" class="primary" id="check">检查缺了哪一块</button>
+        <button type="button" id="example">填入供应商报价示例</button>
+        <button type="button" id="bad">填入一条容易混用的坏说明</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>结论</h2>
+      <div id="verdict"><p>填好后点「检查缺了哪一块」。</p></div>
+    </section>
+
+    <section>
+      <h2>可复制的工具说明</h2>
+      <p class="hint">按「做什么 → 何时用 → 何时不用 → 参数 → 返回」的顺序拼好。空着的块会标成未写。</p>
+      <pre id="composed">还没有内容。</pre>
+      <div class="actions">
+        <button type="button" id="copy">复制这段说明</button>
+      </div>
+    </section>
+
+    <footer>说明里的例子只用字段名和口径名，不要写某一次的真实单价。</footer>
+  </main>
+  <script>
+    const ids = ["name", "does", "whenUse", "whenNot", "params", "hit", "empty", "fail"];
+    const el = {};
+    ids.forEach(function (id) { el[id] = document.getElementById(id); });
+    const verdict = document.getElementById("verdict");
+    const composed = document.getElementById("composed");
+
+    function val(id) { return el[id].value.trim(); }
+
+    function compact(s) { return s.replace(/\s+/g, ""); }
+
+    function read() {
+      const data = {};
+      ids.forEach(function (id) { data[id] = val(id); });
+      return data;
+    }
+
+    function sourceMentioned(text) {
+      return /来自|用户|上游|任务卡|默认|不许|不要填|不要猜|不要自己/.test(text);
+    }
+
+    function looksLikePriceExample(text) {
+      return /\d{3,}\s*元/.test(text);
+    }
+
+    function issues(data) {
+      const list = [];
+      if (!data.name) list.push("工具名还没写。");
+      if (!data.does) {
+        list.push("「做什么」还没写。只留工具名，模型不知道它查的是哪一类记录。");
+      } else if (data.name && compact(data.does) === compact(data.name)) {
+        list.push("「做什么」只是重复了工具名。改成一个动词加对象，例如按材料名称查询已入库的供应商报价。");
+      } else if (compact(data.does).length < 8) {
+        list.push("「做什么」太短，看不出对象是哪一类记录。");
+      }
+
+      if (!data.whenUse) list.push("「何时用」还没写。");
+      if (!data.whenNot) {
+        list.push("「何时不用」还没写。相邻工具容易被混用时，这里要点名那个工具和边界。");
+      } else if (data.whenUse && compact(data.whenNot) === compact(data.whenUse)) {
+        list.push("「何时不用」和「何时用」写成了同一句，边界没有分开。");
+      }
+
+      if (!data.params) {
+        list.push("「参数」还没写。");
+      } else if (!sourceMentioned(data.params)) {
+        list.push("参数没有写明值从哪来。补上：来自用户原话、上游步骤，或允许的默认；模型不许补的也写出来。");
+      }
+
+      if (!data.hit) list.push("「命中」还没写：命中时哪些字段是资料里的事实。");
+      if (!data.empty) list.push("「空结果」还没写。空是查过了没有记录，要和失败分开。");
+      if (!data.fail) list.push("「失败」还没写。失败是工具没跑成，不能写成没有数据。");
+      if (data.empty && data.fail && compact(data.empty) === compact(data.fail)) {
+        list.push("空结果和失败写成了同一句。调用方无法决定是写「资料未提及」，还是停下来交接。");
+      }
+
+      const blob = [data.does, data.whenUse, data.whenNot, data.params, data.hit].join("\n");
+      if (looksLikePriceExample(blob)) {
+        list.push("说明里出现了带「元」的具体数字。示例单价容易被当成默认价，改成字段名，例如「单价、单位、报价日期」。");
+      }
+      return list;
+    }
+
+    function block(title, text) {
+      return title + "\n" + (text || "（未写）");
+    }
+
+    function compose(data) {
+      return [
+        "工具：" + (data.name || "（未写）"),
+        block("做什么：", data.does),
+        block("何时用：", data.whenUse),
+        block("何时不用：", data.whenNot),
+        block("参数：", data.params),
+        "返回：",
+        "- 命中：" + (data.hit || "（未写）"),
+        "- 空结果：" + (data.empty || "（未写）"),
+        "- 失败：" + (data.fail || "（未写）")
+      ].join("\n");
+    }
+
+    function render() {
+      const data = read();
+      const list = issues(data);
+      composed.textContent = compose(data);
+      if (list.length === 0) {
+        verdict.className = "ok";
+        verdict.innerHTML = "<h3>四块都写到了</h3><p>做什么、使用边界、参数来源、三种返回都在。注册进 Harness 之前，再人工看一眼：何时不用是否点名了相邻工具，空和失败是否真的是两种处理。</p>";
+        return;
+      }
+      verdict.className = "gap";
+      verdict.innerHTML = "<h3>还不能算能选对</h3><ul>" + list.map(function (item) {
+        return "<li>" + item + "</li>";
+      }).join("") + "</ul>";
+    }
+
+    function fill(data) {
+      ids.forEach(function (id) { el[id].value = data[id] || ""; });
+      render();
+    }
+
+    document.getElementById("check").addEventListener("click", render);
+    document.getElementById("example").addEventListener("click", function () {
+      fill({
+        name: "供应商报价查询",
+        does: "按材料名称，查询已入库的供应商报价记录。",
+        whenUse: "用户问供应商报过什么价，或询价报告需要一条带日期和来源的供应商报价。",
+        whenNot: "要的是合同清单里的约定单价，改用「合同约定单价查询」。结算单上的结算均价也不要用这个工具顶上。",
+        params: "材料名称：必填，来自用户原话或已确认的任务卡，不要改写成另一种材料。报价日期或口径：可选；用户没说日期时，不要填当天。允许「最近一次」时，传入这个口径。",
+        hit: "材料、单价、单位、报价日期、供应商或来源、口径。",
+        empty: "无符合条件的供应商报价，并带回实际使用的查询条件。",
+        fail: "失败原因：超时、无权限或参数非法。不要写成无报价。"
+      });
+    });
+    document.getElementById("bad").addEventListener("click", function () {
+      fill({
+        name: "报价查询",
+        does: "报价查询",
+        whenUse: "查询价格信息",
+        whenNot: "",
+        params: "材料、日期",
+        hit: "返回价格",
+        empty: "无结果",
+        fail: "无结果"
+      });
+    });
+    document.getElementById("clear").addEventListener("click", function () {
+      ids.forEach(function (id) { el[id].value = ""; });
+      verdict.className = "";
+      verdict.innerHTML = "<p>填好后点「检查缺了哪一块」。</p>";
+      composed.textContent = "还没有内容。";
+    });
+    document.getElementById("copy").addEventListener("click", function () {
+      const text = composed.textContent;
+      if (!text || text === "还没有内容。") return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); });
+      } else {
+        fallbackCopy(text);
+      }
+    });
+    function fallbackCopy(text) {
+      const area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+  </script>
+</body>
+</html>
