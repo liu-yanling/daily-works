@@ -20,3 +20,4 @@
 | 2026-12-07 | [本体论与 OAG，能不能再抬一截 RAG 召回](works/2026-12-07-ontology-oag/README.md) |
 | 2026-12-08 | [分层 Prompt 怎么拆：稳定规则、任务合同、本轮材料](works/2026-12-08-prompt-layers/README.md) |
 | 2026-12-09 | [Agent 循环什么时候该停](works/2026-12-09-loop-stop/README.md) |
+| 2026-12-10 | [给 Agent 的工具说明，怎样才算能选对](works/2026-12-10-tool-spec/README.md) |
