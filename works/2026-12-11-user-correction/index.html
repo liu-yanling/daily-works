@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用户改口之后，哪些旧要求还算数</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #222; line-height: 1.6; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; }
+  fieldset { border: 1px solid #ddd; border-radius: 8px; margin: 12px 0; padding: 10px 14px; }
+  legend { font-weight: 600; }
+  label { display: block; margin: 4px 0; }
+  .row { display: flex; gap: 8px; margin: 6px 0; align-items: center; flex-wrap: wrap; }
+  .row label { display: inline; min-width: 64px; }
+  input[type=text] { flex: 1; min-width: 200px; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; }
+  button { padding: 8px 16px; border: 0; border-radius: 6px; background: #2f6f4f; color: #fff; cursor: pointer; font-size: 15px; }
+  #out { white-space: pre-wrap; background: #f6f8f6; border: 1px solid #dde5dd; border-radius: 8px; padding: 12px; min-height: 80px; }
+  .tag { font-weight: 600; }
+  .muted { color: #666; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>用户改口之后，哪些旧要求还算数</h1>
+<p class="muted">先判断这一轮用户的话是哪一种，再勾选它点名了哪些项。工具会列出这次覆盖什么、保留什么，并生成一段可以写进任务状态的记录。离线可用。</p>
+
+<h2>1. 这一轮是哪种话</h2>
+<fieldset>
+  <label><input type="radio" name="kind" value="follow"> 追问：在已有结果上问细节，没有改要求</label>
+  <label><input type="radio" name="kind" value="add"> 补充：在原任务上加一项</label>
+  <label><input type="radio" name="kind" value="change"> 修改：替换某一项</label>
+  <label><input type="radio" name="kind" value="cancel"> 取消：拿掉一个对象或条件</label>
+  <label><input type="radio" name="kind" value="switch"> 换任务：原来的事不做了，改做另一件</label>
+  <label><input type="radio" name="kind" value="unclear"> 分不清是补充还是修改</label>
+</fieldset>
+<label><input type="checkbox" id="conflict"> 两种理解会得到不同结果</label>
+
+<h2>2. 这一轮点名了哪些项</h2>
+<fieldset>
+  <label><input type="checkbox" class="item" value="对象"> 对象（项目、材料、时间范围、地区）</label>
+  <label><input type="checkbox" class="item" value="口径"> 口径（单位、币种、含税、价格类型）</label>
+  <label><input type="checkbox" class="item" value="输出"> 输出（格式、长度、引用、交给谁）</label>
+  <label><input type="checkbox" class="item" value="约束"> 约束（排除的内容、必须遵守的规则）</label>
+</fieldset>
+<div class="row"><label>轮次</label><input type="text" id="turn" placeholder="例如：第 3 轮"></div>
+<div class="row"><label>用户原话</label><input type="text" id="quote" placeholder="例如：改成按公斤"></div>
+
+<h2>3. 判断结果</h2>
+<button id="go" type="button">判断</button>
+<div id="out" style="margin-top:12px">还没有判断。</div>
+
+<script>
+(function () {
+  var ITEMS = ["对象", "口径", "输出", "约束"];
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function selected() {
+    var r = document.querySelector('input[name="kind"]:checked');
+    return r ? r.value : null;
+  }
+  function named() {
+    return Array.prototype.slice.call(document.querySelectorAll(".item:checked")).map(function (c) { return c.value; });
+  }
+  function others(list) {
+    return ITEMS.filter(function (i) { return list.indexOf(i) === -1; });
+  }
+  function judge() {
+    var kind = selected();
+    var n = named();
+    var turn = val("turn") || "本轮";
+    var quote = val("quote");
+    var lines = [];
+    if (!kind) return "先选这一轮是哪种话。";
+    var head = turn + (quote ? "「" + quote + "」" : "");
+
+    if (kind === "follow") {
+      lines.push("判断：追问，不改任务。");
+      lines.push("覆盖：无。");
+      lines.push("保留：对象、口径、输出、约束全部不变。");
+      lines.push("记录：" + head + " 追问；任务状态不变。");
+    } else if (kind === "add") {
+      if (!n.length) return "补充也要点名加在哪一项上。";
+      lines.push("判断：补充，在原任务上追加。");
+      lines.push("追加：" + n.join("、") + "。原有内容保留，和新增内容并存。");
+      lines.push("保留：" + (others(n).length ? others(n).join("、") : "其余项") + " 不变。");
+      lines.push("记录：" + head + " 补充 " + n.join("、") + "；原值保留。");
+    } else if (kind === "change") {
+      if (!n.length) return "修改要点名改的是哪一项。没点名的项不能动。";
+      lines.push("判断：修改，按项覆盖。");
+      lines.push("覆盖：" + n.join("、") + "，以这一句为准；旧值标记为「已被" + turn + "替换」，不再参与生成。");
+      lines.push("保留：" + (others(n).length ? others(n).join("、") + " 保持原值，不要顺手改。" : "这一轮点名了全部项，仍要确认每一项都是用户明确改的。"));
+      lines.push("记录：" + head + " 修改 " + n.join("、") + "；" + (others(n).length ? others(n).join("、") + " 不变" : "其余按原记录核对") + "。");
+    } else if (kind === "cancel") {
+      if (!n.length) return "取消要点名拿掉的是哪一项。";
+      lines.push("判断：取消。");
+      lines.push("作废：" + n.join("、") + " 中被取消的内容，以及只为它生成的中间结果。结果里不能再出现。");
+      lines.push("保留：" + (others(n).length ? others(n).join("、") : "其余项") + " 不变。");
+      lines.push("记录：" + head + " 取消 " + n.join("、") + "；标记为已取消，不从记录中删除。");
+    } else if (kind === "switch") {
+      lines.push("判断：换任务。");
+      lines.push("作废：旧任务专属的对象、口径、输出格式，除非用户明说沿用。");
+      lines.push("保留：安全、权限、引用可追溯这类规则，不随任务切换失效。");
+      lines.push("记录：" + head + " 换任务；旧任务挂起或结束，新任务重新建立状态。");
+    } else if (kind === "unclear") {
+      if (document.getElementById("conflict").checked) {
+        lines.push("判断：含糊，且两种理解结果不同。");
+        lines.push("动作：先确认，不要更新任务状态。");
+        lines.push("可以这样问：「是替换原来的" + (n.length ? n.join("、") : "这一项") + "，还是在原来的基础上再加？」");
+        lines.push("记录：" + head + " 含糊，待确认；任务状态保持不变。");
+      } else {
+        lines.push("判断：说法含糊，但两种理解结果相同。");
+        lines.push("动作：按不改变旧值的理解继续，并在结果里写明这个假设。");
+        lines.push("记录：" + head + " 含糊但无冲突；按保留旧值处理，已标明假设。");
+      }
+    }
+    lines.push("");
+    lines.push("提醒：用户没提到的项默认保留；改格式不等于同意之前没确认的动作。");
+    return lines.join("\n");
+  }
+  document.getElementById("go").addEventListener("click", function () {
+    document.getElementById("out").textContent = judge();
+  });
+})();
+</script>
+</body>
+</html>
