@@ -22,3 +22,4 @@
 | 2026-12-09 | [Agent 循环什么时候该停](works/2026-12-09-loop-stop/README.md) |
 | 2026-12-10 | [给 Agent 的工具说明，怎样才算能选对](works/2026-12-10-tool-spec/README.md) |
 | 2026-12-11 | [用户改口之后，哪些旧要求还算数](works/2026-12-11-user-correction/README.md) |
+| 2026-12-12 | [改了一处 Prompt，怎样判断旧能力有没有被改坏](works/2026-12-12-prompt-regression/README.md) |
