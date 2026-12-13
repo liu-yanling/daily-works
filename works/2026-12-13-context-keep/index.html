@@ -29,7 +29,7 @@
 
 <h2>1. 列出信息</h2>
 <table id="tbl">
-  <thead><tr><th style="width:70px">轮次</th><th>内容</th><th style="width:210px">类型</th><th style="width:130px">处理</th><th style="width:40px"></th></tr></thead>
+  <thead><tr><th style="width:70px">轮次</th><th>内容</th><th style="width:190px">类型</th><th style="width:80px">所属项</th><th style="width:130px">处理</th><th style="width:40px"></th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 <button class="ghost" id="add" type="button">加一条</button>
@@ -84,6 +84,7 @@
       '<td class="turn"><input type="text" class="t" placeholder="3"></td>' +
       '<td><input type="text" class="c" placeholder="例如：单位改成元/公斤"></td>' +
       '<td><select class="k">' + opts + '</select></td>' +
+      '<td><select class="f"><option value="">-</option><option>对象</option><option>口径</option><option>输出</option><option>约束</option></select></td>' +
       '<td class="h muted"></td>' +
       '<td><button class="del" type="button" title="删除">×</button></td>';
     tr.querySelector(".t").value = turn || "";
@@ -92,7 +93,7 @@
     tr.querySelector(".del").addEventListener("click", function () { tr.remove(); });
     tr.querySelector(".k").addEventListener("change", refreshHints);
     rowsEl.appendChild(tr);
-    if (field) tr.dataset.field = field;
+    tr.querySelector(".f").value = field || "";
     refreshHints();
   }
   function refreshHints() {
@@ -106,7 +107,7 @@
         turn: tr.querySelector(".t").value.trim(),
         text: tr.querySelector(".c").value.trim(),
         type: tr.querySelector(".k").value,
-        field: tr.dataset.field || ""
+        field: tr.querySelector(".f").value
       };
     }).filter(function (r) { return r.text; });
   }
@@ -128,12 +129,23 @@
 
     // 旧说法：同一项如果还有当前要求，旧说法不能作为当前值；如果没有，提醒补当前值。
     by.old.forEach(function (o) {
-      var replaced = o.field && by.req.some(function (r) { return r.field === o.field; });
-      if (o.field && !replaced) {
+      if (!o.field) {
+        notes.push("「" + o.text + "」是已被替换的旧说法，但没选所属项，无法核对替换后的当前值还在不在。");
+        return;
+      }
+      var replaced = by.req.some(function (r) { return r.field === o.field; });
+      if (!replaced) {
         problems.push("「" + o.text + "」标成已被替换，但没有同一项（" + o.field + "）的当前要求。补上替换后的当前值。");
       }
     });
-    if (by.old.length) notes.push("有 " + by.old.length + " 条已被替换的旧说法，不会写进压缩稿的当前要求，只在需要时标成已替换。");
+    ["对象", "口径", "输出", "约束"].forEach(function (f) {
+      var same = by.req.filter(function (r) { return r.field === f; });
+      if (same.length > 1) problems.push("「" + f + "」有 " + same.length + " 条当前要求：" + same.map(function (r) { return "「" + r.text + "」"; }).join("、") + "。同一项只能有一个当前值，把已被替换的那条改成「已被替换的旧说法」。");
+    });
+    var noField = by.req.filter(function (r) { return !r.field; });
+    if (noField.length) notes.push("有 " + noField.length + " 条当前要求没选所属项，无法检查同一项是否同时留了两个值。");
+
+    if (by.old.length) notes.push("有 " + by.old.length + " 条已被替换的旧说法，会在压缩稿的当前要求下面列出，并标成「已替换，不作为当前值」。");
 
     var lines = [];
     lines.push(problems.length ? "发现 " + problems.length + " 个问题：" : "没有发现必须补的问题。");
@@ -148,12 +160,13 @@
     function section(title, list, empty) {
       var out = [title];
       if (!list.length) out.push("- " + (empty || "无"));
-      list.forEach(function (r) { out.push("- " + label(r)); });
+      list.forEach(function (r) { out.push("- " + (r.field && title === "当前要求：" ? "【" + r.field + "】" : "") + label(r)); });
       return out;
     }
     var d = [];
     d.push("目标：" + (by.goal.length ? by.goal.map(function (r) { return r.text; }).join("；") : "（缺失，需补）"));
     d = d.concat(section("当前要求：", by.req));
+    by.old.forEach(function (o) { d.push("- （已替换，不作为当前值）" + (o.field ? "【" + o.field + "】" : "") + label(o)); });
     d = d.concat(section("决定与排除：", by.decision));
     d = d.concat(section("未完成：", by.todo));
     d = d.concat(section("已有结果：", by.fact));
@@ -172,6 +185,8 @@
   document.getElementById("clear").addEventListener("click", function () {
     rowsEl.innerHTML = "";
     addRow("", "", "goal");
+    addRow("", "", "req");
+    addRow("", "", "todo");
     document.getElementById("check").textContent = "还没有检查。";
     document.getElementById("draft").value = "";
   });
