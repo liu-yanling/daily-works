@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>长对话上下文压缩时，哪些信息必须保留</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 860px; margin: 32px auto; padding: 0 16px; color: #222; line-height: 1.6; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; }
+  .muted { color: #666; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { border: 1px solid #ddd; padding: 6px; vertical-align: top; font-size: 14px; }
+  th { background: #f3f5f3; text-align: left; }
+  td input[type=text], td select { width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 5px; font: inherit; }
+  td.turn input { width: 70px; }
+  button { padding: 7px 14px; border: 0; border-radius: 6px; background: #2f6f4f; color: #fff; cursor: pointer; font-size: 15px; margin-right: 6px; }
+  button.ghost { background: #e8ece8; color: #333; }
+  button.del { background: transparent; color: #a33; padding: 2px 6px; font-size: 14px; }
+  #check { white-space: pre-wrap; background: #f6f8f6; border: 1px solid #dde5dd; border-radius: 8px; padding: 12px; min-height: 60px; }
+  #draft { width: 100%; box-sizing: border-box; min-height: 240px; font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid #ccc; border-radius: 8px; }
+  .bad { color: #a33; }
+  .ok { color: #2f6f4f; }
+</style>
+</head>
+<body>
+<h1>长对话上下文压缩时，哪些信息必须保留</h1>
+<p class="muted">把长对话里的信息逐条列出来，标好类型。工具会检查必须保留的内容有没有漏、有没有把已替换的旧说法当成当前值，并按项拼出一份压缩稿。数据只在本页，离线可用。</p>
+
+<h2>1. 列出信息</h2>
+<table id="tbl">
+  <thead><tr><th style="width:70px">轮次</th><th>内容</th><th style="width:210px">类型</th><th style="width:130px">处理</th><th style="width:40px"></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<button class="ghost" id="add" type="button">加一条</button>
+<button class="ghost" id="sample" type="button">填入询价例子</button>
+<button class="ghost" id="clear" type="button">清空</button>
+
+<h2>2. 检查</h2>
+<button id="go" type="button">检查并生成压缩稿</button>
+<div id="check" style="margin-top:12px">还没有检查。</div>
+
+<h2>3. 压缩稿</h2>
+<textarea id="draft" readonly placeholder="检查之后，这里会生成按项分开的压缩稿。"></textarea>
+<p><button class="ghost" id="copy" type="button">复制压缩稿</button> <span id="copied" class="muted"></span></p>
+
+<script>
+(function () {
+  var TYPES = [
+    { v: "goal", name: "任务目标", keep: "必须保留" },
+    { v: "req", name: "当前有效的要求", keep: "必须保留" },
+    { v: "old", name: "已被替换的旧说法", keep: "不作为当前值" },
+    { v: "decision", name: "已做的决定 / 被否掉的方案", keep: "必须保留" },
+    { v: "todo", name: "未完成的事项 / 待确认问题", keep: "必须保留" },
+    { v: "fact", name: "关键事实和来源", keep: "保留结论和指针" },
+    { v: "bound", name: "确认边界（哪些动作还没确认）", keep: "必须保留" },
+    { v: "process", name: "过程记录", keep: "可压成一句" },
+    { v: "small", name: "寒暄、重复", keep: "可以丢掉" }
+  ];
+  var SAMPLE = [
+    ["1", "螺纹钢本周报价对比，交给采购参考", "goal", ""],
+    ["1", "单位元/吨", "old", "口径"],
+    ["1", "表格输出，注明来源", "req", "输出"],
+    ["1", "对象：螺纹钢，本周", "req", "对象"],
+    ["2", "三家供应商报价，来源：供应商报价单", "fact", ""],
+    ["2", "查询超时一次，重试后成功", "process", ""],
+    ["3", "单位改成元/公斤", "req", "口径"],
+    ["4", "不使用合同价，只看供应商报价", "decision", ""],
+    ["5", "运费是否单列，已向用户确认，等待回答", "todo", ""],
+    ["", "好的，谢谢", "small", ""]
+  ];
+  var rowsEl = document.getElementById("rows");
+
+  function typeOf(v) {
+    for (var i = 0; i < TYPES.length; i++) if (TYPES[i].v === v) return TYPES[i];
+    return TYPES[0];
+  }
+  function addRow(turn, text, type, field) {
+    var tr = document.createElement("tr");
+    var opts = TYPES.map(function (t) {
+      return '<option value="' + t.v + '"' + (t.v === type ? " selected" : "") + ">" + t.name + "</option>";
+    }).join("");
+    tr.innerHTML =
+      '<td class="turn"><input type="text" class="t" placeholder="3"></td>' +
+      '<td><input type="text" class="c" placeholder="例如：单位改成元/公斤"></td>' +
+      '<td><select class="k">' + opts + '</select></td>' +
+      '<td class="h muted"></td>' +
+      '<td><button class="del" type="button" title="删除">×</button></td>';
+    tr.querySelector(".t").value = turn || "";
+    tr.querySelector(".c").value = text || "";
+    tr.querySelector(".k").value = type || "req";
+    tr.querySelector(".del").addEventListener("click", function () { tr.remove(); });
+    tr.querySelector(".k").addEventListener("change", refreshHints);
+    rowsEl.appendChild(tr);
+    if (field) tr.dataset.field = field;
+    refreshHints();
+  }
+  function refreshHints() {
+    Array.prototype.forEach.call(rowsEl.querySelectorAll("tr"), function (tr) {
+      tr.querySelector(".h").textContent = typeOf(tr.querySelector(".k").value).keep;
+    });
+  }
+  function readRows() {
+    return Array.prototype.slice.call(rowsEl.querySelectorAll("tr")).map(function (tr) {
+      return {
+        turn: tr.querySelector(".t").value.trim(),
+        text: tr.querySelector(".c").value.trim(),
+        type: tr.querySelector(".k").value,
+        field: tr.dataset.field || ""
+      };
+    }).filter(function (r) { return r.text; });
+  }
+  function label(r) {
+    return (r.turn ? "第 " + r.turn.replace(/^第|轮$/g, "") + " 轮：" : "") + r.text;
+  }
+  function build() {
+    var rows = readRows();
+    if (!rows.length) return { check: "先列出至少一条信息。", draft: "" };
+    var by = {};
+    TYPES.forEach(function (t) { by[t.v] = rows.filter(function (r) { return r.type === t.v; }); });
+    var problems = [];
+    var notes = [];
+
+    if (!by.goal.length) problems.push("没有「任务目标」。压缩稿开头必须有一句完整的目标。");
+    if (by.goal.length > 1) notes.push("有 " + by.goal.length + " 条任务目标。确认是不是中途换了任务；换过的话只留当前任务的目标。");
+    if (!by.req.length) notes.push("没有「当前有效的要求」。如果用户确实没定过口径、对象或输出，可以不写；否则检查是不是被标成了别的类型。");
+    if (!by.todo.length) notes.push("没有「未完成的事项」。确认任务是不是真的没有待办或在等用户回答的问题，压缩稿里这一项要写「无」。");
+
+    // 旧说法：同一项如果还有当前要求，旧说法不能作为当前值；如果没有，提醒补当前值。
+    by.old.forEach(function (o) {
+      var replaced = o.field && by.req.some(function (r) { return r.field === o.field; });
+      if (o.field && !replaced) {
+        problems.push("「" + o.text + "」标成已被替换，但没有同一项（" + o.field + "）的当前要求。补上替换后的当前值。");
+      }
+    });
+    if (by.old.length) notes.push("有 " + by.old.length + " 条已被替换的旧说法，不会写进压缩稿的当前要求，只在需要时标成已替换。");
+
+    var lines = [];
+    lines.push(problems.length ? "发现 " + problems.length + " 个问题：" : "没有发现必须补的问题。");
+    problems.forEach(function (p) { lines.push("- " + p); });
+    if (notes.length) {
+      lines.push("提醒：");
+      notes.forEach(function (n) { lines.push("- " + n); });
+    }
+    var kept = by.goal.length + by.req.length + by.decision.length + by.todo.length + by.bound.length;
+    lines.push("统计：必须保留 " + kept + " 条，保留结论和指针 " + by.fact.length + " 条，可压成一句 " + by.process.length + " 条，可以丢掉 " + by.small.length + " 条，旧说法 " + by.old.length + " 条。");
+
+    function section(title, list, empty) {
+      var out = [title];
+      if (!list.length) out.push("- " + (empty || "无"));
+      list.forEach(function (r) { out.push("- " + label(r)); });
+      return out;
+    }
+    var d = [];
+    d.push("目标：" + (by.goal.length ? by.goal.map(function (r) { return r.text; }).join("；") : "（缺失，需补）"));
+    d = d.concat(section("当前要求：", by.req));
+    d = d.concat(section("决定与排除：", by.decision));
+    d = d.concat(section("未完成：", by.todo));
+    d = d.concat(section("已有结果：", by.fact));
+    d = d.concat(section("边界：", by.bound));
+    if (by.process.length) d = d.concat(section("过程：", by.process));
+    d.push("");
+    d.push("回放检查：目标、各项当前值及第几轮定的、被否掉的方案、未完成事项、关键数值和来源、还没确认的动作，能否都从上面找到？");
+    return { check: lines.join("\n"), draft: d.join("\n") };
+  }
+
+  document.getElementById("add").addEventListener("click", function () { addRow("", "", "req"); });
+  document.getElementById("sample").addEventListener("click", function () {
+    rowsEl.innerHTML = "";
+    SAMPLE.forEach(function (s) { addRow(s[0], s[1], s[2], s[3]); });
+  });
+  document.getElementById("clear").addEventListener("click", function () {
+    rowsEl.innerHTML = "";
+    addRow("", "", "goal");
+    document.getElementById("check").textContent = "还没有检查。";
+    document.getElementById("draft").value = "";
+  });
+  document.getElementById("go").addEventListener("click", function () {
+    var r = build();
+    document.getElementById("check").textContent = r.check;
+    document.getElementById("draft").value = r.draft;
+  });
+  document.getElementById("copy").addEventListener("click", function () {
+    var ta = document.getElementById("draft");
+    var msg = document.getElementById("copied");
+    if (!ta.value) { msg.textContent = "还没有压缩稿。"; return; }
+    ta.select();
+    var done = false;
+    try { done = document.execCommand("copy"); } catch (e) { done = false; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(function () { msg.textContent = "已复制。"; }, function () { msg.textContent = done ? "已复制。" : "复制失败，请手动选中复制。"; });
+    } else {
+      msg.textContent = done ? "已复制。" : "复制失败，请手动选中复制。";
+    }
+  });
+
+  addRow("", "", "goal");
+  addRow("", "", "req");
+  addRow("", "", "todo");
+})();
+</script>
+</body>
+</html>
