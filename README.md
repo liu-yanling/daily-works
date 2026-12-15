@@ -25,3 +25,4 @@
 | 2026-12-12 | [改了一处 Prompt，怎样判断旧能力有没有被改坏](works/2026-12-12-prompt-regression/README.md) |
 | 2026-12-13 | [长对话上下文压缩时，哪些信息必须保留](works/2026-12-13-context-keep/README.md) |
 | 2026-12-14 | [工具调用失败或超时时，Agent 该不该重试](works/2026-12-14-tool-retry/README.md) |
+| 2026-12-15 | [工具返回太长时，哪些给模型看，哪些留给用户](works/2026-12-15-long-tool-result/README.md) |
