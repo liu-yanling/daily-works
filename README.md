@@ -26,3 +26,4 @@
 | 2026-12-13 | [长对话上下文压缩时，哪些信息必须保留](works/2026-12-13-context-keep/README.md) |
 | 2026-12-14 | [工具调用失败或超时时，Agent 该不该重试](works/2026-12-14-tool-retry/README.md) |
 | 2026-12-15 | [工具返回太长时，哪些给模型看，哪些留给用户](works/2026-12-15-long-tool-result/README.md) |
+| 2026-12-16 | [检索回来的来源，哪些真正被回答用上了](works/2026-12-16-source-used/README.md) |
