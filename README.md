@@ -27,3 +27,4 @@
 | 2026-12-14 | [工具调用失败或超时时，Agent 该不该重试](works/2026-12-14-tool-retry/README.md) |
 | 2026-12-15 | [工具返回太长时，哪些给模型看，哪些留给用户](works/2026-12-15-long-tool-result/README.md) |
 | 2026-12-16 | [检索回来的来源，哪些真正被回答用上了](works/2026-12-16-source-used/README.md) |
+| 2026-12-17 | [多个 Subagent 交回的结果，主 Agent 怎么合并](works/2026-12-17-subagent-merge/README.md) |
