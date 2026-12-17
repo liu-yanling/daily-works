@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多个 Subagent 交回的结果，主 Agent 怎么合并</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #222; line-height: 1.6; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; }
+  .muted { color: #666; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { border: 1px solid #ddd; padding: 6px; vertical-align: top; font-size: 14px; }
+  th { background: #f3f5f3; text-align: left; }
+  td input[type=text], td select { width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 5px; font: inherit; }
+  button { padding: 7px 14px; border: 0; border-radius: 6px; background: #2f6f4f; color: #fff; cursor: pointer; font-size: 15px; margin-right: 6px; }
+  button.ghost { background: #e8ece8; color: #333; }
+  button.del { background: transparent; color: #a33; padding: 2px 6px; font-size: 14px; }
+  .block { border-radius: 8px; padding: 12px 14px; margin: 10px 0; border: 1px solid #dde5dd; background: #f6f8f6; }
+  .block.warn { border-color: #e6d3a3; background: #fdf8ec; }
+  .block.miss { border-color: #e3bcbc; background: #fdf1f1; }
+  .block h3 { margin: 0 0 6px; font-size: 15px; }
+  .block ul { margin: 4px 0; padding-left: 20px; }
+  #draft { width: 100%; box-sizing: border-box; min-height: 220px; font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid #ccc; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>多个 Subagent 交回的结果，主 Agent 怎么合并</h1>
+<p class="muted">把各个 Subagent 交回的结论逐条填进来，写清事项、口径和依据。工具按事项分组，一致的合并并去掉重复依据，口径不同或说法冲突的标出来，失败或未交回的 Subagent 负责的事项记为缺失。数据只在本页，离线可用。</p>
+
+<h2>1. 各 Subagent 的状态</h2>
+<p class="muted">一行一个 Subagent，写成「名称：状态」，状态填 已完成、部分完成、失败、超时 或 未交回。</p>
+<textarea id="agents" style="width:100%;box-sizing:border-box;min-height:70px;font:inherit;padding:8px;border:1px solid #ccc;border-radius:8px" placeholder="A：已完成"></textarea>
+
+<h2>2. 逐条填入交回的结论</h2>
+<table id="tbl">
+  <thead><tr><th style="width:80px">Subagent</th><th>事项</th><th>结论</th><th style="width:150px">口径</th><th>依据</th><th style="width:40px"></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<button class="ghost" id="add" type="button">加一条</button>
+<button class="ghost" id="sample" type="button">填入成本监控例子</button>
+<button class="ghost" id="clear" type="button">清空</button>
+
+<h2>3. 合并</h2>
+<button id="go" type="button">合并并检查</button>
+<div id="out" style="margin-top:12px"><p class="muted">还没有合并。</p></div>
+
+<h2>4. 合并稿</h2>
+<textarea id="draft" readonly placeholder="合并之后，这里会生成分三块的合并稿。"></textarea>
+<p><button class="ghost" id="copy" type="button">复制合并稿</button> <span id="copied" class="muted"></span></p>
+
+<script>
+(function () {
+  var rows = document.getElementById("rows");
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function norm(s) { return String(s || "").replace(/\s+/g, "").replace(/，/g, ",").replace(/（/g, "(").replace(/）/g, ")").toLowerCase(); }
+
+  function addRow(d) {
+    d = d || {};
+    var tr = document.createElement("tr");
+    tr.innerHTML = '<td><input type="text" class="ag"></td><td><input type="text" class="item"></td><td><input type="text" class="val"></td>' +
+      '<td><input type="text" class="scope"></td><td><input type="text" class="src"></td><td><button type="button" class="del">删</button></td>';
+    tr.querySelector(".ag").value = d.ag || "";
+    tr.querySelector(".item").value = d.item || "";
+    tr.querySelector(".val").value = d.val || "";
+    tr.querySelector(".scope").value = d.scope || "";
+    tr.querySelector(".src").value = d.src || "";
+    tr.querySelector(".del").onclick = function () { tr.remove(); };
+    rows.appendChild(tr);
+  }
+
+  function readRows() {
+    return Array.prototype.map.call(rows.querySelectorAll("tr"), function (tr) {
+      return {
+        ag: tr.querySelector(".ag").value.trim(),
+        item: tr.querySelector(".item").value.trim(),
+        val: tr.querySelector(".val").value.trim(),
+        scope: tr.querySelector(".scope").value.trim(),
+        src: tr.querySelector(".src").value.trim()
+      };
+    }).filter(function (r) { return r.ag || r.item || r.val; });
+  }
+
+  function readAgents() {
+    return document.getElementById("agents").value.split(/\n/).map(function (l) {
+      var m = l.split(/[:：]/);
+      return m.length >= 2 ? { name: m[0].trim(), status: m.slice(1).join(":").trim() } : (l.trim() ? { name: l.trim(), status: "" } : null);
+    }).filter(Boolean);
+  }
+
+  function merge() {
+    var data = readRows(), agents = readAgents();
+    var ok = [], warn = [], miss = [], notes = [];
+    var badAgents = {};
+    agents.forEach(function (a) {
+      if (/失败|超时|未交回|未返回/.test(a.status)) { badAgents[a.name] = a.status; miss.push("Subagent " + a.name + " " + a.status + "，它负责的事项未知，不能当作已完成。"); }
+      else if (/部分/.test(a.status)) miss.push("Subagent " + a.name + " 只完成了一部分，没完成的部分按缺失处理。");
+      else if (!a.status) notes.push("Subagent " + a.name + " 没写状态。");
+    });
+
+    var groups = {}, order = [];
+    data.forEach(function (r) {
+      if (!r.item || !r.val) { notes.push((r.ag || "某条") + " 有一条没写事项或结论，未对齐，不并入结果。"); return; }
+      if (badAgents[r.ag]) { notes.push("Subagent " + r.ag + " 状态为" + badAgents[r.ag] + "，却有结论「" + r.val + "」，请核对。"); }
+      var k = norm(r.item);
+      if (!groups[k]) { groups[k] = { item: r.item, list: [] }; order.push(k); }
+      groups[k].list.push(r);
+    });
+
+    order.forEach(function (k) {
+      var g = groups[k], list = g.list;
+      var vals = {}, scopes = {};
+      list.forEach(function (r) { vals[norm(r.val)] = 1; scopes[norm(r.scope)] = 1; });
+      var nv = Object.keys(vals).length, ns = Object.keys(scopes).length;
+      var srcs = [], dupSrc = false, noSrc = false;
+      list.forEach(function (r) {
+        if (!r.src) { noSrc = true; return; }
+        if (srcs.map(norm).indexOf(norm(r.src)) >= 0) dupSrc = true; else srcs.push(r.src);
+      });
+      var who = list.map(function (r) { return r.ag || "?"; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join("、");
+      var detail = list.map(function (r) { return (r.ag || "?") + "：「" + r.val + "」" + (r.scope ? "（" + r.scope + "）" : "（未写口径）") + (r.src ? "，依据 " + r.src : "，未写依据"); });
+
+      if (list.length === 1) {
+        ok.push(g.item + "：" + list[0].val + (list[0].scope ? "（" + list[0].scope + "）" : "") + "，来自 " + who + (srcs.length ? "，依据 " + srcs.join("；") : "，未写依据"));
+      } else if (nv === 1 && ns === 1) {
+        ok.push(g.item + "：" + list[0].val + (list[0].scope ? "（" + list[0].scope + "）" : "") + "，来自 " + who + "，说法一致已合并" + (srcs.length ? "，依据 " + srcs.join("；") + "（" + srcs.length + " 个依据）" : ""));
+
+      } else if (nv === 1 && ns > 1) {
+        warn.push(g.item + "：说法相同但口径不同或有人没写口径，换算到同一口径前不要合并。" + detail.join("；"));
+      } else if (ns > 1) {
+        warn.push(g.item + "：结论不同，且口径不同或有人没写口径，先确认口径再判断是否冲突。" + detail.join("；"));
+      } else {
+        warn.push(g.item + "：有冲突，不挑一个、不取平均。列出各说法和依据；如按事先定好的优先级给建议，要写明理由并保留另一种说法。" + detail.join("；"));
+      }
+      if (dupSrc) warn.push(g.item + "：多个 Subagent 引用了同一依据，去重后只算 " + srcs.length + " 个，不能写成多处来源互相印证。");
+      if (noSrc) notes.push(g.item + "：有结论没写依据，合并后无法追溯来源。");
+      if (list.some(function (r) { return !r.scope; })) notes.push(g.item + "：有结论没写口径，无法判断能不能直接比较。");
+    });
+
+    if (!data.length) notes.push("还没有填入任何结论。");
+    return { ok: ok, warn: warn, miss: miss, notes: notes };
+  }
+
+  function listHtml(arr, empty) {
+    if (!arr.length) return "<p class=\"muted\">" + empty + "</p>";
+    return "<ul>" + arr.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
+  }
+
+  function render(res) {
+    var h = "";
+    h += '<div class="block"><h3>可以直接交付的结论（' + res.ok.length + '）</h3>' + listHtml(res.ok, "没有。") + "</div>";
+    h += '<div class="block warn"><h3>需要注意的地方：冲突或口径不同（' + res.warn.length + '）</h3>' + listHtml(res.warn, "没有发现冲突。") + "</div>";
+    h += '<div class="block miss"><h3>缺失的部分（' + res.miss.length + '）</h3>' + listHtml(res.miss, "没有 Subagent 失败或未交回。") + "</div>";
+    if (res.notes.length) h += '<div class="block"><h3>填写提醒</h3>' + listHtml(res.notes, "") + "</div>";
+    document.getElementById("out").innerHTML = h;
+
+    var t = "合并结果\n\n一、可以直接交付的结论\n" + (res.ok.length ? res.ok.map(function (x) { return "- " + x; }).join("\n") : "- 无");
+    t += "\n\n二、需要注意的地方\n" + (res.warn.length ? res.warn.map(function (x) { return "- " + x; }).join("\n") : "- 无");
+    t += "\n\n三、缺失的部分\n" + (res.miss.length ? res.miss.map(function (x) { return "- " + x; }).join("\n") : "- 无");
+    if (res.warn.length || res.miss.length) t += "\n\n给用户的说明：有 " + res.warn.length + " 处需要注意、" + res.miss.length + " 项缺失。";
+    document.getElementById("draft").value = t;
+  }
+
+  document.getElementById("add").onclick = function () { addRow(); };
+  document.getElementById("go").onclick = function () { render(merge()); };
+  document.getElementById("clear").onclick = function () {
+    rows.innerHTML = ""; document.getElementById("agents").value = ""; addRow();
+    document.getElementById("out").innerHTML = '<p class="muted">还没有合并。</p>';
+    document.getElementById("draft").value = ""; document.getElementById("copied").textContent = "";
+  };
+  document.getElementById("sample").onclick = function () {
+    rows.innerHTML = "";
+    document.getElementById("agents").value = "A 合同清单：已完成\nB 本周报价：已完成\nC 本月已发生成本：超时";
+    addRow({ ag: "A", item: "HRB400 Φ20 单价", val: "3,850 元/吨", scope: "合同约定价，含税", src: "合同清单第 12 行" });
+    addRow({ ag: "B", item: "HRB400 Φ20 单价", val: "3,850 元/吨", scope: "合同约定价，含税", src: "合同清单第 12 行" });
+    addRow({ ag: "B", item: "HRB400 Φ20 单价", val: "3,910 元/吨", scope: "本周市场报价，含税", src: "供应商甲 12 月报价单" });
+    addRow({ ag: "A", item: "HRB400 Φ25 单价", val: "3,820 元/吨", scope: "合同约定价，含税", src: "合同清单第 13 行" });
+    render(merge());
+  };
+  document.getElementById("copy").onclick = function () {
+    var d = document.getElementById("draft");
+    if (!d.value) return;
+    d.select();
+    var done = function () { document.getElementById("copied").textContent = "已复制。"; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(d.value).then(done, function () { document.execCommand("copy"); done(); });
+    else { document.execCommand("copy"); done(); }
+  };
+  addRow();
+})();
+</script>
+</body>
+</html>
