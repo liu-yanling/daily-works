@@ -28,3 +28,4 @@
 | 2026-12-15 | [工具返回太长时，哪些给模型看，哪些留给用户](works/2026-12-15-long-tool-result/README.md) |
 | 2026-12-16 | [检索回来的来源，哪些真正被回答用上了](works/2026-12-16-source-used/README.md) |
 | 2026-12-17 | [多个 Subagent 交回的结果，主 Agent 怎么合并](works/2026-12-17-subagent-merge/README.md) |
+| 2026-12-18 | [Agent 跑长任务时，界面上该给用户看什么](works/2026-12-18-long-run-progress/README.md) |
