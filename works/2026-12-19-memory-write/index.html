@@ -147,6 +147,7 @@
       var items = res.filter(function (x) { return x.j.to === k; });
       if (!items.length) return;
       lines.push("【" + k + "】");
+      if (k === "写进长期记忆") lines.push("（每条写明：类型、来源对话、说法是亲口说的还是确认过的、写入时间、有效期）");
       items.forEach(function (x) {
         var extra = "";
         if (x.j.replace) extra = "（替换旧记忆，保留替换记录）";
