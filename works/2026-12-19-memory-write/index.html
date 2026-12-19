@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>对话里出现的信息，哪些该写进长期记忆</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 1080px; margin: 32px auto; padding: 0 16px; color: #222; line-height: 1.6; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; }
+  .muted { color: #666; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { border: 1px solid #ddd; padding: 6px; vertical-align: top; font-size: 14px; }
+  th { background: #f3f5f3; text-align: left; }
+  td input[type=text], td select { width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 5px; font: inherit; }
+  button { padding: 7px 14px; border: 0; border-radius: 6px; background: #2f6f4f; color: #fff; cursor: pointer; font-size: 15px; margin-right: 6px; }
+  button.ghost { background: #e8ece8; color: #333; }
+  button.del { background: transparent; color: #a33; padding: 2px 6px; font-size: 14px; }
+  .tag { display: inline-block; border-radius: 4px; padding: 1px 7px; font-size: 13px; white-space: nowrap; }
+  .t-long { background: #dff0e4; color: #1f5e38; }
+  .t-session { background: #e4ecf8; color: #24477e; }
+  .t-no { background: #ececec; color: #555; }
+  .t-ask { background: #fbeecb; color: #7a5410; }
+  #draft { width: 100%; box-sizing: border-box; min-height: 220px; font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid #ccc; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>对话里出现的信息，哪些该写进长期记忆</h1>
+<p class="muted">把一轮对话结束后挑出来的候选信息逐条填进来，标上是谁说的、用户有没有表态、稳不稳定、和已有记忆冲不冲突。页面按说明里的规则给出每条的去向和理由，并生成一份写入清单。数据只在本页，离线可用。</p>
+
+<h2>1. 逐条填入候选信息</h2>
+<table id="tbl">
+  <thead><tr>
+    <th>候选信息</th>
+    <th style="width:110px">谁说的</th>
+    <th style="width:80px">敏感信息</th>
+    <th style="width:130px">用户表态</th>
+    <th style="width:140px">稳定性</th>
+    <th style="width:150px">和已有记忆</th>
+    <th style="width:36px"></th>
+  </tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<button class="ghost" id="add" type="button">加一条</button>
+<button class="ghost" id="sample" type="button">填入建材询价例子</button>
+<button class="ghost" id="clear" type="button">清空</button>
+
+<h2>2. 判断</h2>
+<button id="go" type="button">判断每条的去向</button>
+<div id="out" style="margin-top:12px"><p class="muted">还没有判断。</p></div>
+
+<h2>3. 写入清单</h2>
+<textarea id="draft" readonly placeholder="判断之后，这里会按去向列出清单。"></textarea>
+<p><button class="ghost" id="copy" type="button">复制清单</button> <span id="copied" class="muted"></span></p>
+
+<script>
+(function () {
+  var rows = document.getElementById("rows");
+  var WHO = ["用户本人", "模型推测", "别人的信息"];
+  var YN = ["否", "是"];
+  var SAID = ["没有表态", "明确要求记住", "说只是这次"];
+  var STABLE = ["稳定、会反复用到", "有时效的事实", "只对当前任务", "寒暄或过程废话"];
+  var CONFLICT = ["无冲突", "用户明确改了", "冲突，不确定原因"];
+
+  function sel(opts, v) {
+    var s = document.createElement("select");
+    opts.forEach(function (o) { var op = document.createElement("option"); op.value = o; op.textContent = o; s.appendChild(op); });
+    if (v) s.value = v;
+    return s;
+  }
+  function addRow(d) {
+    d = d || {};
+    var tr = document.createElement("tr");
+    var td0 = document.createElement("td");
+    var inp = document.createElement("input"); inp.type = "text"; inp.className = "info"; inp.value = d.info || ""; inp.placeholder = "例如：以后报价都按含税价";
+    td0.appendChild(inp); tr.appendChild(td0);
+    [["who", WHO, d.who], ["sens", YN, d.sens], ["said", SAID, d.said], ["stable", STABLE, d.stable], ["conf", CONFLICT, d.conf]].forEach(function (c) {
+      var td = document.createElement("td"); var s = sel(c[1], c[2]); s.className = c[0]; td.appendChild(s); tr.appendChild(td);
+    });
+    var tdD = document.createElement("td");
+    var del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = "删";
+    del.onclick = function () { tr.remove(); };
+    tdD.appendChild(del); tr.appendChild(tdD);
+    rows.appendChild(tr);
+  }
+
+  function judge(r) {
+    if (r.sens === "是") return { to: "不记", why: "敏感信息（密码、验证码、证件号、密钥等）不写入任何记忆。" };
+    if (r.who === "别人的信息") return { to: "不记", why: "不是用户本人的信息，不写进这个用户的记忆；可留在任务材料里。" };
+    if (r.stable === "寒暄或过程废话") return { to: "不记", why: "没有下次可用的信息。" };
+    if (r.said === "说只是这次") return { to: "只留本次会话", why: "用户限定了只是这次，不当成长期规则。" };
+    if (r.stable === "只对当前任务") return { to: "只留本次会话", why: "只对当前任务成立的条件。" };
+    if (r.who === "模型推测") {
+      if (r.said === "明确要求记住") return { to: "待确认", why: "标的是模型推测，却又写了用户要求记住，先核对是谁说的。" };
+      return { to: "待确认", why: "模型自己的推测不能当成用户说过的；需要时先问用户，确认后才可记。" };
+    }
+    if (r.conf === "冲突，不确定原因") return { to: "待确认", why: "和已有记忆冲突，分不清是改了主意还是口径不同；确认前不覆盖，两条都保留并标出冲突。" };
+    if (r.conf === "用户明确改了") return { to: "写进长期记忆", why: "用户明确改了，用新的替换旧的，并保留替换记录。" , replace: true };
+    if (r.said === "明确要求记住") return { to: "写进长期记忆", why: "用户明确要求记住。" + (r.stable === "有时效的事实" ? "有时效，要带上数据时间和来源。" : "") , timed: r.stable === "有时效的事实" };
+    if (r.stable === "有时效的事实") return { to: "写进长期记忆", why: "有时效的事实可以记，但必须带上数据时间、写入时间和来源，下次用时先检查是否过期。", timed: true };
+    return { to: "写进长期记忆", why: "稳定、会反复用到的信息。如果是从行为里看出来的而不是用户亲口说的，第一次写入前最好问一句。" };
+  }
+
+  function collect() {
+    var list = [];
+    Array.prototype.forEach.call(rows.querySelectorAll("tr"), function (tr) {
+      var info = tr.querySelector(".info").value.trim();
+      if (!info) return;
+      list.push({
+        info: info,
+        who: tr.querySelector(".who").value,
+        sens: tr.querySelector(".sens").value,
+        said: tr.querySelector(".said").value,
+        stable: tr.querySelector(".stable").value,
+        conf: tr.querySelector(".conf").value
+      });
+    });
+    return list;
+  }
+
+  var CLS = { "写进长期记忆": "t-long", "只留本次会话": "t-session", "不记": "t-no", "待确认": "t-ask" };
+  var ORDER = ["写进长期记忆", "待确认", "只留本次会话", "不记"];
+
+  function run() {
+    var list = collect();
+    var out = document.getElementById("out");
+    var draft = document.getElementById("draft");
+    document.getElementById("copied").textContent = "";
+    if (!list.length) { out.innerHTML = '<p class="muted">先填至少一条候选信息。</p>'; draft.value = ""; return; }
+    var res = list.map(function (r) { var j = judge(r); return { r: r, j: j }; });
+    var tbl = document.createElement("table");
+    var head = tbl.insertRow();
+    ["候选信息", "去向", "理由"].forEach(function (h) { var th = document.createElement("th"); th.textContent = h; head.appendChild(th); });
+    res.forEach(function (x) {
+      var tr = tbl.insertRow();
+      tr.insertCell().textContent = x.r.info;
+      var c = tr.insertCell(); var tag = document.createElement("span"); tag.className = "tag " + CLS[x.j.to]; tag.textContent = x.j.to; c.appendChild(tag);
+      tr.insertCell().textContent = x.j.why;
+    });
+    var counts = ORDER.map(function (k) { return k + " " + res.filter(function (x) { return x.j.to === k; }).length + " 条"; }).join("，");
+    out.innerHTML = "";
+    var p = document.createElement("p"); p.className = "muted"; p.textContent = counts + "。";
+    out.appendChild(p); out.appendChild(tbl);
+
+    var lines = [];
+    ORDER.forEach(function (k) {
+      var items = res.filter(function (x) { return x.j.to === k; });
+      if (!items.length) return;
+      lines.push("【" + k + "】");
+      items.forEach(function (x) {
+        var extra = "";
+        if (x.j.replace) extra = "（替换旧记忆，保留替换记录）";
+        else if (x.j.timed && k === "写进长期记忆") extra = "（带数据时间、写入时间和来源）";
+        lines.push("- " + x.r.info + extra + "：" + x.j.why);
+      });
+      lines.push("");
+    });
+    draft.value = lines.join("\n").trim();
+  }
+
+  document.getElementById("add").onclick = function () { addRow(); };
+  document.getElementById("go").onclick = run;
+  document.getElementById("clear").onclick = function () {
+    rows.innerHTML = ""; addRow();
+    document.getElementById("out").innerHTML = '<p class="muted">还没有判断。</p>';
+    document.getElementById("draft").value = ""; document.getElementById("copied").textContent = "";
+  };
+  document.getElementById("sample").onclick = function () {
+    rows.innerHTML = "";
+    addRow({ info: "我负责城南安置房项目的成本" });
+    addRow({ info: "以后报价都按含税价给我", said: "明确要求记住", conf: "用户明确改了" });
+    addRow({ info: "这次先看华东的供应商就行", said: "说只是这次", stable: "只对当前任务" });
+    addRow({ info: "供应商甲今天报的 HRB400 是 3,910 一吨", stable: "有时效的事实" });
+    addRow({ info: "登录报价平台的验证码是 482913", sens: "是", said: "明确要求记住" });
+    addRow({ info: "采购小周一般只看不含税价", who: "别人的信息" });
+    addRow({ info: "用户应该更看重价格而不是交期", who: "模型推测" });
+    addRow({ info: "好的，谢谢", stable: "寒暄或过程废话" });
+    run();
+  };
+  document.getElementById("copy").onclick = function () {
+    var d = document.getElementById("draft");
+    if (!d.value) return;
+    d.select();
+    var done = function () { document.getElementById("copied").textContent = "已复制。"; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(d.value).then(done, function () { document.execCommand("copy"); done(); });
+    else { document.execCommand("copy"); done(); }
+  };
+  addRow();
+})();
+</script>
+</body>
+</html>
