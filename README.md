@@ -31,3 +31,4 @@
 | 2026-12-18 | [Agent 跑长任务时，界面上该给用户看什么](works/2026-12-18-long-run-progress/README.md) |
 | 2026-12-19 | [对话里出现的信息，哪些该写进长期记忆](works/2026-12-19-memory-write/README.md) |
 | 2026-12-20 | [知识库更新后，怎么避免 RAG 把旧版规定召回来](works/2026-12-20-rag-doc-freshness/README.md) |
+| 2026-12-21 | [多条报价口径不一致时，比价前先对齐含税、运费和单位](works/2026-12-21-quote-basis/README.md) |
