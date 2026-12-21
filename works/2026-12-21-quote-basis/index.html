@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多条报价口径不一致时，比价前先对齐含税、运费和单位</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 1120px; margin: 32px auto; padding: 0 16px; color: #222; line-height: 1.6; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; }
+  .muted { color: #666; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { border: 1px solid #ddd; padding: 6px; vertical-align: top; font-size: 14px; }
+  th { background: #f3f5f3; text-align: left; }
+  td input, td select { width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 5px; font: inherit; }
+  button { padding: 7px 14px; border: 0; border-radius: 6px; background: #2f6f4f; color: #fff; cursor: pointer; font-size: 15px; margin-right: 6px; }
+  button.ghost { background: #e8ece8; color: #333; }
+  button.del { background: transparent; color: #a33; padding: 2px 6px; }
+  .ok { color: #1f5e38; }
+  .bad { color: #8a3b12; }
+  .tag { display: inline-block; border-radius: 4px; padding: 1px 7px; font-size: 13px; }
+  .t-ok { background: #dff0e4; color: #1f5e38; }
+  .t-no { background: #fbeecb; color: #7a5410; }
+</style>
+</head>
+<body>
+<h1>多条报价口径不一致时，比价前先对齐含税、运费和单位</h1>
+<p class="muted">基准固定为：不含税、到场、元/吨。能折的给出过程和折后价；缺税率、缺运费、单位不明或税口径没写的，标成暂不能比，不参与排序。数据只在本页。</p>
+
+<h2>1. 填入报价</h2>
+<table>
+  <thead>
+    <tr>
+      <th>来源</th>
+      <th style="width:90px">单价</th>
+      <th style="width:110px">单位</th>
+      <th style="width:110px">税</th>
+      <th style="width:80px">税率%</th>
+      <th style="width:110px">交货</th>
+      <th style="width:100px">运费</th>
+      <th style="width:120px">运费单位</th>
+      <th style="width:110px">运费的税</th>
+      <th style="width:36px"></th>
+    </tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+<button class="ghost" id="add" type="button">加一条</button>
+<button class="ghost" id="sample" type="button">填入三家螺纹钢例子</button>
+<button class="ghost" id="clear" type="button">清空</button>
+
+<h2>2. 对齐结果</h2>
+<button id="go" type="button">对齐到基准</button>
+<div id="out" style="margin-top:12px"><p class="muted">还没有对齐。</p></div>
+
+<script>
+const rowsEl = document.getElementById("rows");
+
+function rowHtml(q) {
+  q = q || {};
+  const opt = (list, val) => list.map(([v, t]) => '<option value="' + v + '"' + (v === (val || "") ? " selected" : "") + ">" + t + "</option>").join("");
+  return "<tr>" +
+    '<td><input data-k="name" value="' + esc(q.name || "") + '"></td>' +
+    '<td><input data-k="price" value="' + esc(q.price || "") + '"></td>' +
+    '<td><select data-k="unit">' + opt([["吨","元/吨"],["千克","元/千克"],["其他","其他"]], q.unit || "吨") + "</select></td>" +
+    '<td><select data-k="tax">' + opt([["含税","含税"],["不含税","不含税"],["未写","未写明"]], q.tax || "未写") + "</select></td>" +
+    '<td><input data-k="rate" value="' + esc(q.rate || "") + '" placeholder="如 13"></td>' +
+    '<td><select data-k="delivery">' + opt([["到场","到场价"],["出厂","出厂价"],["未写","未写明"]], q.delivery || "未写") + "</select></td>" +
+    '<td><input data-k="freight" value="' + esc(q.freight || "") + '" placeholder="出厂价填"></td>' +
+    '<td><select data-k="funit">' + opt([["吨","元/吨"],["千克","元/千克"]], q.funit || "吨") + "</select></td>" +
+    '<td><select data-k="ftax">' + opt([["含税","含税"],["不含税","不含税"]], q.ftax || "含税") + "</select></td>" +
+    '<td><button class="del" type="button" data-del>删</button></td>' +
+    "</tr>";
+}
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+function addRow(q) { rowsEl.insertAdjacentHTML("beforeend", rowHtml(q)); }
+function readRows() {
+  return [...rowsEl.querySelectorAll("tr")].map(tr => {
+    const o = {};
+    tr.querySelectorAll("[data-k]").forEach(el => o[el.dataset.k] = el.value.trim());
+    return o;
+  });
+}
+function num(s) {
+  if (s === "" || s == null) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+function round2(n) { return Math.round(n * 100) / 100; }
+
+function align(q) {
+  const steps = [];
+  const missing = [];
+  const price = num(q.price);
+  if (price == null) missing.push("没有可用的单价");
+  if (q.unit === "其他") missing.push("单位不是吨或千克，且没有换算关系");
+  if (q.tax === "未写") missing.push("税口径没写明");
+  if (q.delivery === "未写") missing.push("交货口径没写明");
+  let rate = null;
+  if (q.tax === "含税") {
+    rate = num(q.rate);
+    if (rate == null || rate < 0) missing.push("含税但没有税率");
+  }
+  let freight = null;
+  if (q.delivery === "出厂") {
+    freight = num(q.freight);
+    if (freight == null) missing.push("出厂价但没有运费");
+  }
+  if (missing.length) return { ok: false, name: q.name || "未命名", missing, original: q };
+
+  let p = price;
+  if (q.unit === "千克") {
+    p = p * 1000;
+    steps.push("按千克报价，×1000 = " + round2(p) + " 元/吨");
+  } else {
+    steps.push("单位已是元/吨");
+  }
+  if (q.tax === "含税") {
+    const before = p;
+    p = p / (1 + rate / 100);
+    steps.push("含税 " + round2(before) + " ÷ (1 + " + rate + "%) = 不含税 " + round2(p));
+  } else {
+    steps.push("原报价不含税");
+  }
+  if (q.delivery === "出厂") {
+    let f = freight;
+    if (q.funit === "千克") {
+      f = f * 1000;
+      steps.push("运费按千克，×1000 = " + round2(f) + " 元/吨");
+    }
+    if (q.ftax === "含税") {
+      if (q.tax === "含税" && rate != null) {
+        const fb = f;
+        f = f / (1 + rate / 100);
+        steps.push("运费含税 " + round2(fb) + " ÷ (1 + " + rate + "%) = 不含税 " + round2(f));
+      } else if (q.tax !== "含税") {
+        return { ok: false, name: q.name || "未命名", missing: ["运费含税，但单价不含税且运费没有单独税率，不能直接相加"], original: q };
+      }
+    }
+    p = p + f;
+    steps.push("加上不含税运费 " + round2(f) + "，到场不含税 " + round2(p) + " 元/吨");
+  } else {
+    steps.push("已是到场价");
+  }
+  return { ok: true, name: q.name || "未命名", value: round2(p), steps, original: q };
+}
+
+function originalText(q) {
+  const tax = q.tax === "未写" ? "税口径未写" : q.tax + (q.tax === "含税" && q.rate ? " " + q.rate + "%" : "");
+  const del = q.delivery === "未写" ? "交货口径未写" : (q.delivery === "出厂" ? "出厂价" : "到场价");
+  const fr = q.delivery === "出厂" && q.freight !== "" ? "，运费 " + q.freight + (q.funit === "千克" ? " 元/千克" : " 元/吨") + "（" + q.ftax + "）" : "";
+  return (q.price || "—") + (q.unit === "千克" ? " 元/千克" : q.unit === "吨" ? " 元/吨" : "（其他单位）") + "，" + tax + "，" + del + fr;
+}
+
+function render() {
+  const results = readRows().map(align);
+  const comparable = results.filter(r => r.ok).sort((a, b) => a.value - b.value);
+  let html = "";
+  if (!results.length) {
+    document.getElementById("out").innerHTML = '<p class="muted">没有报价。</p>';
+    return;
+  }
+  html += "<table><thead><tr><th>来源</th><th>原报价</th><th>结果</th><th>过程或缺口</th></tr></thead><tbody>";
+  results.forEach(r => {
+    if (r.ok) {
+      const rank = comparable.findIndex(x => x === r) + 1;
+      html += "<tr><td>" + esc(r.name) + "</td><td>" + esc(originalText(r.original)) + '</td><td><span class="tag t-ok">可比较</span> ' + r.value.toFixed(2) + " 元/吨<br>能比的里面第 " + rank + " 低</td><td>" + r.steps.map(esc).join("<br>") + "</td></tr>";
+    } else {
+      html += "<tr><td>" + esc(r.name) + "</td><td>" + esc(originalText(r.original)) + '</td><td><span class="tag t-no">暂不能比</span><br>不给名次</td><td class="bad">' + r.missing.map(esc).join("；") + "</td></tr>";
+    }
+  });
+  html += "</tbody></table>";
+  html += "<p><strong>基准：</strong>不含税、到场、元/吨。</p>";
+  if (comparable.length >= 2) {
+    html += "<p>能比的报价里，较低的是 <strong>" + esc(comparable[0].name) + "</strong>（" + comparable[0].value.toFixed(2) + " 元/吨）。这是对齐口径之后的比较，不是原数字排序。</p>";
+  } else if (comparable.length === 1) {
+    html += "<p>只有一条能折到基准，还不能说谁更低。</p>";
+  } else {
+    html += "<p>没有能折到基准的报价，这一轮不能给出高低。</p>";
+  }
+  const blocked = results.filter(r => !r.ok);
+  if (blocked.length) {
+    html += "<p>暂不能比：" + blocked.map(r => esc(r.name)).join("、") + "。补齐缺口之前，不要把它们的原数字算进最低价。</p>";
+  }
+  document.getElementById("out").innerHTML = html;
+}
+
+document.getElementById("add").onclick = () => addRow();
+document.getElementById("clear").onclick = () => { rowsEl.innerHTML = ""; document.getElementById("out").innerHTML = '<p class="muted">还没有对齐。</p>'; };
+document.getElementById("sample").onclick = () => {
+  rowsEl.innerHTML = "";
+  addRow({ name: "A 供应商", price: "3720", unit: "吨", tax: "含税", rate: "13", delivery: "出厂", freight: "80", funit: "吨", ftax: "含税" });
+  addRow({ name: "B 供应商", price: "3.65", unit: "千克", tax: "不含税", rate: "", delivery: "到场", freight: "", funit: "吨", ftax: "不含税" });
+  addRow({ name: "C 供应商", price: "3580", unit: "吨", tax: "含税", rate: "", delivery: "出厂", freight: "", funit: "吨", ftax: "含税" });
+};
+document.getElementById("go").onclick = render;
+rowsEl.addEventListener("click", (e) => {
+  if (e.target.matches("[data-del]")) e.target.closest("tr").remove();
+});
+document.getElementById("sample").click();
+</script>
+</body>
+</html>
