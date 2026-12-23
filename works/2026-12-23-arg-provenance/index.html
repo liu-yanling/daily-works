@@ -25,7 +25,7 @@
 </head>
 <body>
 <h1>工具参数从哪来：调用前逐条核对</h1>
-<p class="muted">每个会影响结果的参数标一个来源。只读查询里，模型补上的参数可以执行，但结果要标明补了什么。会改数据、对外发送，或口径会进入结论时，模型补的参数要先确认。来源不明或必填为空，先问。一条调用里有一个参数要停，整次调用先停。数据只在本页。</p>
+<p class="muted">每个会影响结果的参数标一个来源。只读查询里，模型补上的参数可以执行，但结果要标明补了什么。会改数据、对外发送，或口径会进入结论时，模型补的参数要先确认。来源不明、必填为空，或已确认的值后来被改口，先问。一条调用里有一个参数要停，整次调用先停。数据只在本页。</p>
 
 <h2>1. 这次调用</h2>
 <p>
@@ -36,7 +36,7 @@
 <h2>2. 参数</h2>
 <table>
   <thead>
-    <tr><th>参数</th><th>准备使用的值</th><th>来源</th><th>必填</th><th></th></tr>
+    <tr><th>参数</th><th>准备使用的值</th><th>来源</th><th>必填</th><th>后来改过口</th><th></th></tr>
   </thead>
   <tbody id="rows"></tbody>
 </table>
@@ -70,6 +70,7 @@ function addRow(data) {
     '<td><input class="value" placeholder="准备写进调用的值"></td>' +
     '<td><select class="source">' + opts + "</select></td>" +
     '<td><input class="req" type="checkbox" checked></td>' +
+    '<td><input class="changed" type="checkbox"></td>' +
     '<td><button type="button" class="del">删除</button></td>';
   tr.querySelector(".del").onclick = () => tr.remove();
   if (data) {
@@ -86,6 +87,9 @@ function decide(row, callKind) {
   const empty = row.value.trim() === "";
   if (row.required && empty) {
     return { level: "stop", text: name + "：必填但值为空，先问，不用默认值填上再执行。" };
+  }
+  if (row.source === "confirmed" && row.changed) {
+    return { level: "stop", text: name + "：此前确认过，但用户后来改过口。不能再用旧值，先按改口后的值确认。" };
   }
   if (row.source === "unknown") {
     return { level: "stop", text: name + "：来源不明，先问这个值从哪来。" };
@@ -117,7 +121,8 @@ function judge() {
     name: tr.querySelector(".name").value.trim(),
     value: tr.querySelector(".value").value,
     source: tr.querySelector(".source").value,
-    required: tr.querySelector(".req").checked
+    required: tr.querySelector(".req").checked,
+    changed: tr.querySelector(".changed").checked
   }));
   const out = document.getElementById("out");
   out.hidden = false;
