@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工具参数从哪来：调用前逐条核对</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 1080px; margin: 32px auto; padding: 0 16px; color: #222; line-height: 1.6; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; }
+  .muted { color: #666; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { border: 1px solid #ddd; padding: 6px; vertical-align: top; font-size: 14px; }
+  th { background: #f3f5f3; text-align: left; }
+  td input, td select { width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 5px; font: inherit; }
+  button { padding: 7px 14px; border: 0; border-radius: 6px; background: #2f6f4f; color: #fff; cursor: pointer; font-size: 15px; margin-right: 6px; }
+  button.ghost { background: #e8ece8; color: #333; }
+  button.del { background: transparent; color: #a33; padding: 2px 6px; }
+  .box { border: 1px solid #ddd; border-radius: 8px; padding: 12px 14px; margin-top: 12px; background: #fafafa; }
+  .ok { color: #1f5e38; }
+  .warn { color: #7a5410; }
+  .bad { color: #8a3b12; }
+  label.inline { margin-right: 16px; }
+</style>
+</head>
+<body>
+<h1>工具参数从哪来：调用前逐条核对</h1>
+<p class="muted">每个会影响结果的参数标一个来源。只读查询里，模型补上的参数可以执行，但结果要标明补了什么。会改数据、对外发送，或口径会进入结论时，模型补的参数要先确认。来源不明或必填为空，先问。一条调用里有一个参数要停，整次调用先停。数据只在本页。</p>
+
+<h2>1. 这次调用</h2>
+<p>
+  <label class="inline"><input type="radio" name="kind" value="read" checked> 只读查询</label>
+  <label class="inline"><input type="radio" name="kind" value="write"> 会改数据、对外发送，或口径会进入结论</label>
+</p>
+
+<h2>2. 参数</h2>
+<table>
+  <thead>
+    <tr><th>参数</th><th>准备使用的值</th><th>来源</th><th>必填</th><th></th></tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+<p>
+  <button type="button" class="ghost" id="add">加一个参数</button>
+  <button type="button" id="judge">核对这次调用</button>
+  <button type="button" class="ghost" id="sample">填入询价例子</button>
+</p>
+
+<div id="out" class="box" hidden></div>
+
+<script>
+const SOURCES = [
+  ["said", "用户本轮原话"],
+  ["confirmed", "用户此前已确认"],
+  ["config", "系统或项目配置"],
+  ["tool", "工具上次返回"],
+  ["guess", "模型推断或默认补全"],
+  ["unknown", "来源不明"]
+];
+
+function kind() {
+  return document.querySelector('input[name="kind"]:checked').value;
+}
+
+function addRow(data) {
+  const tr = document.createElement("tr");
+  const opts = SOURCES.map(([v, t]) => '<option value="' + v + '">' + t + "</option>").join("");
+  tr.innerHTML =
+    '<td><input class="name" placeholder="例如：项目"></td>' +
+    '<td><input class="value" placeholder="准备写进调用的值"></td>' +
+    '<td><select class="source">' + opts + "</select></td>" +
+    '<td><input class="req" type="checkbox" checked></td>' +
+    '<td><button type="button" class="del">删除</button></td>';
+  tr.querySelector(".del").onclick = () => tr.remove();
+  if (data) {
+    tr.querySelector(".name").value = data.name || "";
+    tr.querySelector(".value").value = data.value || "";
+    tr.querySelector(".source").value = data.source || "said";
+    tr.querySelector(".req").checked = data.required !== false;
+  }
+  document.getElementById("rows").appendChild(tr);
+}
+
+function decide(row, callKind) {
+  const name = row.name || "未命名参数";
+  const empty = row.value.trim() === "";
+  if (row.required && empty) {
+    return { level: "stop", text: name + "：必填但值为空，先问，不用默认值填上再执行。" };
+  }
+  if (row.source === "unknown") {
+    return { level: "stop", text: name + "：来源不明，先问这个值从哪来。" };
+  }
+  if (row.source === "guess" && callKind === "write") {
+    return { level: "stop", text: name + "：这是模型补上的，而这次调用会改数据、对外发送，或口径会进入结论。先把「" + row.value + "」拿给用户确认。" };
+  }
+  if (row.source === "guess" && callKind === "read") {
+    return { level: "mark", text: name + "：模型补上的「" + row.value + "」。只读查询可以执行，回答里要标明这是补的。" };
+  }
+  if (row.source === "tool" && callKind === "write") {
+    return { level: "stop", text: name + "：来自工具上次返回。会改数据或对外发送前，先确认这个返回值还适用于这次操作。" };
+  }
+  if (row.source === "tool") {
+    return { level: "go", text: name + "：来自工具上次返回，只读查询可以执行，并保留来自哪次结果。" };
+  }
+  if (row.source === "config") {
+    return { level: "go", text: name + "：来自系统或项目配置，可以执行，回答里写明用的是哪项配置。" };
+  }
+  if (row.source === "confirmed") {
+    return { level: "go", text: name + "：用户此前已确认，可以执行。若后来改过口，应改用改口后的值。" };
+  }
+  return { level: "go", text: name + "：来自用户本轮原话，可以执行。" };
+}
+
+function judge() {
+  const callKind = kind();
+  const rows = [...document.querySelectorAll("#rows tr")].map(tr => ({
+    name: tr.querySelector(".name").value.trim(),
+    value: tr.querySelector(".value").value,
+    source: tr.querySelector(".source").value,
+    required: tr.querySelector(".req").checked
+  }));
+  const out = document.getElementById("out");
+  out.hidden = false;
+  if (!rows.length) {
+    out.innerHTML = "<p class='bad'>还没有参数。先加一行，或填入询价例子。</p>";
+    return;
+  }
+  const results = rows.map(r => decide(r, callKind));
+  const stopped = results.some(r => r.level === "stop");
+  const marked = results.some(r => r.level === "mark");
+  let head;
+  if (stopped) head = "<p class='bad'><strong>整次调用先停。</strong>至少有一个参数要先问或先确认，其余参数也不要照旧发出去。</p>";
+  else if (marked) head = "<p class='warn'><strong>可以执行，但要标明补上的参数。</strong>不要把模型补的条件写成用户已经选定的。</p>";
+  else head = "<p class='ok'><strong>可以执行。</strong>这些参数的来源都允许直接用于这次调用。</p>";
+  const list = results.map(r => {
+    const cls = r.level === "stop" ? "bad" : r.level === "mark" ? "warn" : "ok";
+    return "<li class='" + cls + "'>" + escapeHtml(r.text) + "</li>";
+  }).join("");
+  out.innerHTML = head + "<ul>" + list + "</ul>";
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+document.getElementById("add").onclick = () => addRow();
+document.getElementById("judge").onclick = judge;
+document.getElementById("sample").onclick = () => {
+  document.getElementById("rows").innerHTML = "";
+  document.querySelector('input[name="kind"][value="read"]').checked = true;
+  addRow({ name: "材料", value: "钢筋", source: "said", required: true });
+  addRow({ name: "项目", value: "B 项目", source: "guess", required: true });
+  addRow({ name: "口径", value: "含税到场价", source: "guess", required: true });
+  judge();
+};
+
+addRow({ name: "材料", value: "钢筋", source: "said", required: true });
+addRow({ name: "项目", value: "B 项目", source: "guess", required: true });
+addRow({ name: "口径", value: "含税到场价", source: "guess", required: true });
+</script>
+</body>
+</html>
