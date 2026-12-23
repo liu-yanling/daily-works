@@ -33,3 +33,4 @@
 | 2026-12-20 | [知识库更新后，怎么避免 RAG 把旧版规定召回来](works/2026-12-20-rag-doc-freshness/README.md) |
 | 2026-12-21 | [多条报价口径不一致时，比价前先对齐含税、运费和单位](works/2026-12-21-quote-basis/README.md) |
 | 2026-12-22 | [Agent 定时巡检与异常推送：怎样只推真异常，不把用户吵麻](works/2026-12-22-alert-noise-prd/README.md) |
+| 2026-12-23 | [工具参数从哪来：用户原话、已确认上下文，还是模型自己补的](works/2026-12-23-arg-provenance/README.md) |
