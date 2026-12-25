@@ -35,3 +35,4 @@
 | 2026-12-22 | [Agent 定时巡检与异常推送：怎样只推真异常，不把用户吵麻](works/2026-12-22-alert-noise-prd/README.md) |
 | 2026-12-23 | [工具参数从哪来：用户原话、已确认上下文，还是模型自己补的](works/2026-12-23-arg-provenance/README.md) |
 | 2026-12-24 | [Agent 从影子试跑到自动执行：三阶段灰度放量与验收门禁](works/2026-12-24-agent-rollout-gates/README.md) |
+| 2026-12-25 | [同一次写入被重试或连点时，怎样避免把同一个动作做两遍](works/2026-12-25-duplicate-write/README.md) |
