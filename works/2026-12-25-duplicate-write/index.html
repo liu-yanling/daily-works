@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重复写入核对：这次还能不能再做一遍</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font-family: "PingFang SC", "Noto Sans SC", sans-serif; background: #f6f4ef; color: #1d1b16; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; line-height: 1.35; margin: 0 0 12px; }
+  p { line-height: 1.7; }
+  .lead { color: #4a463c; }
+  form { background: #fff; border: 1px solid #e4dfd4; border-radius: 14px; padding: 18px 18px 8px; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  select, input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cfc8b8; border-radius: 8px; font: inherit; background: #fff; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  button { margin: 18px 0 12px; background: #1f4d3a; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
+  #result { margin-top: 18px; background: #fff; border-radius: 14px; border: 1px solid #e4dfd4; padding: 16px 18px; display: none; }
+  #result.show { display: block; }
+  .tag { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+  .ok { background: #e5f4ea; color: #1d6b3a; }
+  .wait { background: #fff4d8; color: #8a5a00; }
+  .stop { background: #fde8e6; color: #9d2b22; }
+  .again { background: #e7eefc; color: #1d3f8a; }
+  ul { line-height: 1.7; }
+  .hint { font-size: 14px; color: #5c574c; }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>重复写入核对：这次还能不能再做一遍</h1>
+  <p class="lead">选这次调用的类型、触发原因和上一次同一幂等键的结果。页面按「可以再查」「不要直接再写」「先查是否已落地」给出结论。它只做判断，不会真的调用任何工具。</p>
+
+  <form id="form">
+    <label for="kind">这次调用会留下副作用吗</label>
+    <select id="kind">
+      <option value="read">只读查询，不会写入、发送或改状态</option>
+      <option value="write">会写入、对外发送、扣减或改状态</option>
+      <option value="side">看起来只读，但会顺手留下记录或占用名额</option>
+    </select>
+
+    <label for="trigger">这一次是怎么再次发生的</label>
+    <select id="trigger">
+      <option value="retry">超时或失败后的自动重试</option>
+      <option value="click">用户连点了确认</option>
+      <option value="again">用户明确要求再做一次</option>
+      <option value="first">这是第一次执行</option>
+    </select>
+
+    <div class="row">
+      <div>
+        <label for="sameKey">重试或连点是否沿用原来的幂等键</label>
+        <select id="sameKey">
+          <option value="yes">沿用原来的键</option>
+          <option value="no">换了一个新键</option>
+          <option value="none">没有幂等键</option>
+        </select>
+      </div>
+      <div>
+        <label for="prev">上一次同一意图的结果</label>
+        <select id="prev">
+          <option value="success">已经成功</option>
+          <option value="failed">明确失败，且确认没有生效</option>
+          <option value="unknown">超时或回执无法判断</option>
+          <option value="checked-missing">查过之后确认没有落地</option>
+          <option value="still-unknown">查过之后仍然不知道</option>
+          <option value="none">这个键还没出现过</option>
+        </select>
+      </div>
+    </div>
+
+    <label for="receipt">上次成功时的单号或回执（可选）</label>
+    <input id="receipt" type="text" placeholder="例如 YC-331">
+
+    <button type="submit">核对这一次</button>
+  </form>
+
+  <section id="result" aria-live="polite"></section>
+  <p class="hint">规则来自同目录的说明：同一次意图沿用同一个幂等键；结果未知时先查，不直接再写；用户明确要求再做一次，才算新的意图。</p>
+</main>
+<script>
+function decide(input) {
+  const writeLike = input.kind === "write" || input.kind === "side";
+  if (!writeLike) {
+    return {
+      cls: "ok",
+      tag: "可以再查",
+      title: "只读查询可以再执行一次",
+      points: [
+        "再查一次不会多出一张单、一条通知或一次扣减。",
+        "不要把查询失败说成写入失败。",
+        "如果这个查询会顺手留下记录，应改选「看起来只读，但会留下副作用」。"
+      ]
+    };
+  }
+  if (input.trigger === "first" && input.prev === "none") {
+    return {
+      cls: "ok",
+      tag: "按正常流程执行",
+      title: "这是第一次，先记下幂等键再执行",
+      points: [
+        "幂等键应包含发起人、业务对象、动作和这一次确认的编号。",
+        "不要只用工具名加当前时间，否则重试会变成新的一次。"
+      ]
+    };
+  }
+  if (input.trigger === "again") {
+    return {
+      cls: "again",
+      tag: "这是新的一次意图",
+      title: "用户明确要求再做一次，使用新的幂等键",
+      points: [
+        "不要沿用上一次的键，否则这次会被当成重复而丢掉。",
+        "执行前仍按该动作自己的确认规则处理。",
+        "结果里写明这是用户要求的又一次，而不是上次的重试。"
+      ]
+    };
+  }
+  if (input.sameKey === "none" || input.sameKey === "no") {
+    return {
+      cls: "stop",
+      tag: "先停住",
+      title: input.sameKey === "none" ? "没有幂等键，不能直接再写" : "重试或连点换了新键，可能做成第二遍",
+      points: [
+        "同一次意图的自动重试和用户连点，必须沿用原来的幂等键。",
+        "先找回第一次的键，再按上一次的结果判断。",
+        "在确认不会重复落地之前，不要再写入、发送或改状态。"
+      ]
+    };
+  }
+  if (input.prev === "success") {
+    const receipt = input.receipt ? "上次的回执是 " + escapeHtml(input.receipt) + "。" : "把上次的单号或回执一起返回。";
+    return {
+      cls: "ok",
+      tag: "不要再执行",
+      title: "上次已经成功，返回上次结果",
+      points: [
+        receipt,
+        "告诉用户这件事已经做过，不要假装刚刚又新建了一张单。"
+      ]
+    };
+  }
+  if (input.prev === "failed" || input.prev === "checked-missing") {
+    return {
+      cls: "again",
+      tag: "可以用同一个键再试",
+      title: input.prev === "failed" ? "上次明确失败且没有生效，可以重试" : "已确认上次没有落地，可以补做",
+      points: [
+        "继续使用原来的幂等键。",
+        "重试次数要有上限，到上限仍失败就停住。",
+        "说明上次没做成，这次是重试或补做。"
+      ]
+    };
+  }
+  if (input.prev === "unknown" || input.prev === "none") {
+    return {
+      cls: "wait",
+      tag: "先查是否已落地",
+      title: "结果未知，不要直接再写",
+      points: [
+        "用原来的幂等键查询上一次有没有已经生效。",
+        "查到已经成功，就返回上次结果。",
+        "查到没有落地，才用同一个键再写一次。"
+      ]
+    };
+  }
+  return {
+    cls: "stop",
+    tag: "交给人核对",
+    title: "查过之后仍然不知道，停止重试",
+    points: [
+      "不要为了最终成功继续写入。",
+      "请人核对该业务对象下是否已经有上次的结果。",
+      "说明目前无法确认是否已经做成。"
+    ]
+  };
+}
+
+document.getElementById("form").addEventListener("submit", function (event) {
+  event.preventDefault();
+  const input = {
+    kind: document.getElementById("kind").value,
+    trigger: document.getElementById("trigger").value,
+    sameKey: document.getElementById("sameKey").value,
+    prev: document.getElementById("prev").value,
+    receipt: document.getElementById("receipt").value.trim()
+  };
+  const out = decide(input);
+  const box = document.getElementById("result");
+  box.className = "show";
+  box.innerHTML = "<span class=\"tag " + out.cls + "\">" + out.tag + "</span>" +
+    "<h2>" + out.title + "</h2><ul>" +
+    out.points.map(function (p) { return "<li>" + escapeHtml(p) + "</li>"; }).join("") +
+    "</ul>";
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+</script>
+</body>
+</html>
