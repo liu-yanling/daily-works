@@ -37,3 +37,4 @@
 | 2026-12-24 | [Agent 从影子试跑到自动执行：三阶段灰度放量与验收门禁](works/2026-12-24-agent-rollout-gates/README.md) |
 | 2026-12-25 | [同一次写入被重试或连点时，怎样避免把同一个动作做两遍](works/2026-12-25-duplicate-write/README.md) |
 | 2026-12-26 | [模型交出的结构化结果，下一步使用前要先过哪些检查](works/2026-12-26-structured-output/README.md) |
+| 2026-12-27 | [检索回来的材料里如果夹着指令，Agent 能不能照着做](works/2026-12-27-retrieved-instruction/README.md) |
