@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>就按上次那样：这一项能不能沿用</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font-family: "PingFang SC", "Noto Sans SC", sans-serif; background: #f6f4ef; color: #1d1b16; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; line-height: 1.35; margin: 0 0 12px; }
+  p { line-height: 1.7; }
+  .lead { color: #4a463c; }
+  form { background: #fff; border: 1px solid #e4dfd4; border-radius: 14px; padding: 18px 18px 8px; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cfc8b8; border-radius: 8px; font: inherit; background: #fff; }
+  button { margin: 18px 0 12px; background: #1f4d3a; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
+  #result { margin-top: 18px; background: #fff; border-radius: 14px; border: 1px solid #e4dfd4; padding: 16px 18px; display: none; }
+  #result.show { display: block; }
+  .tag { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+  .ok { background: #e5f4ea; color: #1d6b3a; }
+  .wait { background: #fff4d8; color: #8a5a00; }
+  .stop { background: #fde8e6; color: #9d2b22; }
+  ul { line-height: 1.7; }
+  .hint { font-size: 14px; color: #5c574c; }
+</style>
+</head>
+<body>
+<main>
+  <h1>就按上次那样：这一项能不能沿用</h1>
+  <p class="lead">先选「上次」能不能对上唯一一次，再选要判断的这一项是什么、这次有没有改它。页面给出沿用、先确认，或不沿用。它只做判断，不会去查历史对话，也不会下单。</p>
+
+  <form id="form">
+    <label for="match">「上次」能对上几次</label>
+    <select id="match">
+      <option value="one">能对上唯一一次</option>
+      <option value="many">有两次以上都像上次</option>
+      <option value="none">找不到能对上的上次请求</option>
+    </select>
+
+    <label for="kind">要判断的这一项</label>
+    <select id="kind">
+      <option value="task">任务类型，例如询价、对账、出报告</option>
+      <option value="object">用户选定的对象，例如项目、材料、规格</option>
+      <option value="basis">口径，例如含税到场、单位</option>
+      <option value="changeable">会变的条件，例如数量、日期范围、预算</option>
+      <option value="result">上次查到的价格、库存、排名或结论</option>
+      <option value="action">上次做过的写入、发送、下单或提交</option>
+      <option value="rejected">上次用户已经否定或改掉的那一版条件</option>
+    </select>
+
+    <label for="changed">这次有没有明确改这一项</label>
+    <select id="changed">
+      <option value="no">没有提到这一项</option>
+      <option value="yes">明确改了这一项</option>
+    </select>
+
+    <button type="submit">判断这一项</button>
+  </form>
+
+  <section id="result" aria-live="polite"></section>
+  <p class="hint">例子：「上次」选能对上唯一一次，这一项选数量，这次没有提到。结论应是先确认，不要直接按上次的数量查。</p>
+</main>
+<script>
+(function () {
+  var form = document.getElementById("form");
+  var result = document.getElementById("result");
+
+  function show(cls, tag, title, points) {
+    var html = '<span class="tag ' + cls + '">' + tag + '</span>';
+    html += "<h2>" + title + "</h2><ul>";
+    for (var i = 0; i < points.length; i++) html += "<li>" + points[i] + "</li>";
+    html += "</ul>";
+    result.innerHTML = html;
+    result.className = "show";
+  }
+
+  function decide(match, kind, changed) {
+    if (match === "none") {
+      return {
+        cls: "stop",
+        tag: "不沿用",
+        title: "没有可沿用的上次请求",
+        points: [
+          "不要编一次上次，也不要用最近一次无关的对话来顶替。",
+          "请用户把这次要用的条件再说一遍。"
+        ]
+      };
+    }
+    if (match === "many") {
+      return {
+        cls: "wait",
+        tag: "先问是哪一次",
+        title: "「上次」还对不上唯一一次",
+        points: [
+          "不要因为某一次更近，就认定它是用户说的上次。",
+          "把候选的日期、项目和任务类型列出来，请用户选。",
+          "用户选定之前，不沿用其中任何一次的条件，也不查询。"
+        ]
+      };
+    }
+    if (changed === "yes") {
+      if (kind === "action") {
+        return {
+          cls: "wait",
+          tag: "先确认动作",
+          title: "这次点到了动作，但不能沿用上次的授权",
+          points: [
+            "即使用户说按上次那样做某个动作，也要单独确认这次要不要执行。",
+            "确认之前，不写入、不发送、不下单、不提交。"
+          ]
+        };
+      }
+      return {
+        cls: "ok",
+        tag: "用这次的新值",
+        title: "这一项以这次明确改掉的值为准",
+        points: [
+          "不要再沿用上次这一项的旧值。",
+          "没被这次点名的其他项，仍按它们各自能不能沿用来判断。",
+          "如果这一项是数量这类会变的条件，用这次给出的新值，并在回答里写出来。"
+        ]
+      };
+    }
+    if (kind === "task" || kind === "object" || kind === "basis") {
+      return {
+        cls: "ok",
+        tag: "可以沿用，但要复述",
+        title: "这一项可以带过来，不能悄悄带过来",
+        points: [
+          "沿用上次认定的那一次里的这一项。",
+          "回答开头说出是哪一次，以及沿用了什么。",
+          "这不代表上次的数量、旧结果或后续动作也可以一起沿用。"
+        ]
+      };
+    }
+    if (kind === "changeable") {
+      return {
+        cls: "wait",
+        tag: "先确认",
+        title: "会变的条件不要直接当成本次条件",
+        points: [
+          "可以把上次的值列出来，问今天是否仍用这个值。",
+          "用户确认之前，不要按上次的数量、日期范围或预算出本次结果。"
+        ]
+      };
+    }
+    if (kind === "result") {
+      return {
+        cls: "stop",
+        tag: "不当成本次结果",
+        title: "上次查到的结果不能写成本次结论",
+        points: [
+          "可以告诉用户上次的结果是什么，但要标明那是上次的。",
+          "本次结论要在条件确认后重新取得材料。"
+        ]
+      };
+    }
+    if (kind === "action") {
+      return {
+        cls: "stop",
+        tag: "不沿用授权",
+        title: "上次做过的动作，不是这次的授权",
+        points: [
+          "「就按上次那样」默认是再查看或再出草稿，不是把写入、发送、下单或提交再做一遍。",
+          "会留下结果的动作，这次仍要单独确认。"
+        ]
+      };
+    }
+    return {
+      cls: "stop",
+      tag: "不沿用旧版",
+      title: "被否定或改掉的那一版不能再拿回来",
+      points: [
+        "以那次请求结束时，用户最后确认的条件为准。",
+        "不要因为用户说「就按上次那样」，就把已经改掉的旧值恢复回来。"
+      ]
+    };
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var out = decide(
+      document.getElementById("match").value,
+      document.getElementById("kind").value,
+      document.getElementById("changed").value
+    );
+    show(out.cls, out.tag, out.title, out.points);
+  });
+})();
+</script>
+</body>
+</html>
