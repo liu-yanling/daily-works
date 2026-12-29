@@ -39,3 +39,4 @@
 | 2026-12-26 | [模型交出的结构化结果，下一步使用前要先过哪些检查](works/2026-12-26-structured-output/README.md) |
 | 2026-12-27 | [检索回来的材料里如果夹着指令，Agent 能不能照着做](works/2026-12-27-retrieved-instruction/README.md) |
 | 2026-12-28 | [用户说「就按上次那样」时，哪些上次的内容可以沿用](works/2026-12-28-reuse-last-request/README.md) |
+| 2026-12-29 | [用户中途补了一个条件时，前面已经做完的步骤哪些要重做](works/2026-12-29-midtask-condition/README.md) |
