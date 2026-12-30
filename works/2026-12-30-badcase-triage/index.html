@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>线上 Agent 坏例分流器（Badcase Triage）</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2328;
+      --muted: #59636e;
+      --border: #d8dee4;
+      --accent: #0969da;
+      --accent-soft: #ddf4ff;
+      --ok: #1a7f37;
+      --ok-soft: #dafbe1;
+      --warn: #9a6700;
+      --warn-soft: #fff8c5;
+      --danger: #cf222e;
+      --danger-soft: #ffebe9;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+    }
+    header {
+      margin-bottom: 20px;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .preset-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .field input[type="text"],
+    .field textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+    }
+    .field textarea {
+      resize: vertical;
+      min-height: 58px;
+    }
+    .step-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+      background: #fafbfc;
+    }
+    .step-title {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .step-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .radio-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .radio-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+    .radio-pill input {
+      margin: 0;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .badge-rule { background: var(--warn-soft); color: var(--warn); }
+    .badge-data { background: var(--danger-soft); color: var(--danger); }
+    .badge-rag { background: var(--accent-soft); color: var(--accent); }
+    .badge-tool { background: #fbefff; color: #8250df; }
+    .badge-prompt { background: var(--ok-soft); color: var(--ok); }
+    .badge-pending { background: #eaeef2; color: var(--muted); }
+    .result-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 10px;
+    }
+    .kv {
+      margin: 10px 0;
+      font-size: 13px;
+    }
+    .kv strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--text);
+    }
+    .kv p {
+      margin: 0;
+      color: var(--muted);
+    }
+    .anti {
+      background: var(--danger-soft);
+      border-left: 3px solid var(--danger);
+      padding: 9px 11px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    .md-box {
+      background: #f6f8fa;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      max-height: 220px;
+      overflow: auto;
+      margin-top: 10px;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+      padding: 7px 13px;
+      border-radius: 7px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-ghost {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--ok);
+      align-self: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>线上 Agent 坏例分流器（Badcase Triage）</h1>
+      <p>按「规则 → 数据源 → 检索/工具 → Prompt/模型」顺序查证据，先定根因桶，再决定改哪里，避免一看到坏例就堆 Prompt。</p>
+    </header>
+
+    <div class="presets">
+      <button class="preset-btn" data-preset="quote">示例 1：商混超支误报（知识库+检索）</button>
+      <button class="preset-btn" data-preset="expired">示例 2：推了过期报价（产品规则未定）</button>
+      <button class="preset-btn" data-preset="tool">示例 3：含税/不含税混算（工具字段缺失）</button>
+      <button class="preset-btn" data-preset="prompt">示例 4：无视明确禁令（真 Prompt/模型问题）</button>
+      <button class="preset-btn" data-preset="reset">清空重填</button>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. 录入现象与四步链路证据</h2>
+
+        <div class="field">
+          <label for="caseTitle">坏例标题 / 业务场景</label>
+          <input id="caseTitle" type="text" placeholder="例如：C30 商混成本预警误报" />
+        </div>
+
+        <div class="field">
+          <label for="symptom">线上现象（用户或业务方反馈了什么）</label>
+          <textarea id="symptom" placeholder="例如：把 485 元/方按旧合同 420 算成超支 15.5%，实际 3 号签证单已调成 470"></textarea>
+        </div>
+
+        <div class="step-box">
+          <div class="step-title">步骤 1：业务规则与预期口径是否已明确？</div>
+          <div class="step-desc">翻 PRD 和规则表，遇到这个边界情况时团队内部有没有唯一确定的处理口径？</div>
+          <div class="radio-row">
+            <label class="radio-pill"><input type="radio" name="s1" value="yes" checked /> 已明确定义</label>
+            <label class="radio-pill"><input type="radio" name="s1" value="no" /> 没写清 / 业务口径有分歧</label>
+          </div>
+        </div>
+
+        <div class="step-box">
+          <div class="step-title">步骤 2：知识库 / 业务数据源里，正确事实是否存在且唯一有效？</div>
+          <div class="step-desc">检查源文件或数据库：有没有漏录、过期未作废、或者新旧两版冲突？</div>
+          <div class="radio-row">
+            <label class="radio-pill"><input type="radio" name="s2" value="yes" checked /> 数据准确且唯一有效</label>
+            <label class="radio-pill"><input type="radio" name="s2" value="no" /> 缺失、陈旧或新旧冲突</label>
+          </div>
+        </div>
+
+        <div class="step-box">
+          <div class="step-title">步骤 3A：检索 / 取数有没有把正确材料送进上下文？</div>
+          <div class="step-desc">查看本次运行的 RAG 召回日志或查询结果：关键片段是否命中且未被截断？</div>
+          <div class="radio-row">
+            <label class="radio-pill"><input type="radio" name="s3a" value="yes" checked /> 完整命中并进入上下文</label>
+            <label class="radio-pill"><input type="radio" name="s3a" value="no" /> 未召回、排序靠后被截断或查询漏数</label>
+          </div>
+        </div>
+
+        <div class="step-box">
+          <div class="step-title">步骤 3B：工具调用与返回字段是否干净、无歧义？</div>
+          <div class="step-desc">检查工具日志：是否报错/超时、缺税率/单位/时间戳，或参数说明含糊导致传参错？</div>
+          <div class="radio-row">
+            <label class="radio-pill"><input type="radio" name="s3b" value="yes" checked /> 工具返回完整且契约清晰</label>
+            <label class="radio-pill"><input type="radio" name="s3b" value="no" /> 工具报错、缺关键字段或契约不清</label>
+          </div>
+        </div>
+
+        <div class="step-box">
+          <div class="step-title">步骤 4：材料和规则都在上下文里，模型是否仍违背约束或算错？</div>
+          <div class="step-desc">仅在前 3 步都确认正常后，判断是否属于 Prompt 组织或模型执行失误。</div>
+          <div class="radio-row">
+            <label class="radio-pill"><input type="radio" name="s4" value="yes" checked /> 是，模型漏看约束/算错/格式跑偏</label>
+            <label class="radio-pill"><input type="radio" name="s4" value="no" /> 否，输出本身符合口径（可能为误报反馈）</label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. 分流结论与修复去向</h2>
+        <div id="badge" class="badge badge-prompt">桶 5 · Prompt / 模型执行</div>
+        <div id="resultTitle" class="result-title">Prompt 组织或模型执行失误</div>
+
+        <div class="kv">
+          <strong>判定依据</strong>
+          <p id="reason"></p>
+        </div>
+
+        <div class="anti">
+          <strong>不要这样做（反模式）：</strong>
+          <span id="antiText"></span>
+        </div>
+
+        <div class="kv">
+          <strong>建议修复去向</strong>
+          <p id="fixText"></p>
+        </div>
+
+        <div class="kv">
+          <strong>主要负责方</strong>
+          <p id="ownerText"></p>
+        </div>
+
+        <div class="kv">
+          <strong>是否沉淀进回归评测集</strong>
+          <p id="evalText"></p>
+        </div>
+
+        <div class="kv">
+          <strong>可复制的归因卡片（Markdown）</strong>
+          <div id="mdOut" class="md-box"></div>
+        </div>
+
+        <div class="actions">
+          <button class="btn" id="copyBtn">复制 Markdown 卡片</button>
+          <span class="hint" id="copyHint"></span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      quote: {
+        title: "C30 商混成本预警误报",
+        symptom: "系统把 485 元/方按主合同旧基准价 420 算成超支 15.5%，实际 3 号签证单上月已调为 470 元/方。",
+        s1: "yes", s2: "no", s3a: "no", s3b: "yes", s4: "yes"
+      },
+      expired: {
+        title: "最低价推荐了 24 天前的过期报价",
+        symptom: "采购问本月钢筋最低价，助手把 24 天前的 3,620 元/吨排第一，业务认为应忽略过期报价推 3,650 的 B 家。",
+        s1: "no", s2: "yes", s3a: "yes", s3b: "yes", s4: "yes"
+      },
+      tool: {
+        title: "两家报价含税口径混算",
+        symptom: "询价接口返回的 price 字段未区分是否含税，也没有 tax_included 字段，导致助手直接拿不含税价与含税价相减。",
+        s1: "yes", s2: "yes", s3a: "yes", s3b: "no", s4: "yes"
+      },
+      prompt: {
+        title: "上下文已注明不含运费，回答仍直接比价下结论",
+        symptom: "检索片段明确写着「A 供应商不含运费，不可直接与到场价对比」，但模型仍输出「A 家比 B 家便宜 40 元，建议选 A」。",
+        s1: "yes", s2: "yes", s3a: "yes", s3b: "yes", s4: "yes"
+      },
+      reset: {
+        title: "",
+        symptom: "",
+        s1: "yes", s2: "yes", s3a: "yes", s3b: "yes", s4: "yes"
+      }
+    };
+
+    function getVal(name) {
+      const el = document.querySelector(`input[name="${name}"]:checked`);
+      return el ? el.value : "yes";
+    }
+
+    function setVal(name, val) {
+      const el = document.querySelector(`input[name="${name}"][value="${val}"]`);
+      if (el) el.checked = true;
+    }
+
+    function evaluate() {
+      const title = document.getElementById("caseTitle").value.trim() || "未命名线上坏例";
+      const symptom = document.getElementById("symptom").value.trim() || "（待补充线上现象）";
+      const s1 = getVal("s1");
+      const s2 = getVal("s2");
+      const s3a = getVal("s3a");
+      const s3b = getVal("s3b");
+      const s4 = getVal("s4");
+
+      let res;
+      if (s1 === "no") {
+        res = {
+          badge: "桶 4 · 产品规则未定清",
+          badgeClass: "badge-rule",
+          title: "产品规则 / 业务口径本来没定清",
+          reason: "在查数据源和模型之前就发现边界口径未定义。规则没拍板时，模型怎么答都可能被挑刺。",
+          anti: "不要让研发直接在 Prompt 里补一句「请尽量合理处理」，否则每次运行结果仍会漂移。",
+          fix: "先与业务负责人对齐边界规则并写入 PRD/规则表；再决定用确定性代码规则还是 Prompt 约束落地。",
+          owner: "PM + 业务负责人",
+          eval: "必须进回归评测集：代表新增了一条正式产品验收口径，建议同时覆盖正常与极端边界。"
+        };
+      } else if (s2 === "no") {
+        const extra = s3a === "no" ? "（同时存在检索未命中，先治数据源冲突，再调检索过滤。）" : "";
+        res = {
+          badge: "桶 1 · 数据源 / 知识库",
+          badgeClass: "badge-data",
+          title: "数据源 / 知识库本身缺或旧",
+          reason: "上游事实本身缺失、陈旧或新旧版本并存，下游生成层不可能凭空猜出正确答案。" + extra,
+          anti: "不要把某一条具体价格或临时特例硬写进 Prompt 里打补丁。",
+          fix: "补录正确文档，给旧文档打作废标记并补充生效时间/覆盖关系元数据，必要时补入库校验流程。",
+          owner: "业务运营 / 知识库管理员 / PM",
+          eval: "单点数据纠错不进 Prompt 回归集；若暴露了「新旧版本冲突识别」等通用机制问题，沉淀 1 条机制 Case。"
+        };
+      } else if (s3a === "no") {
+        res = {
+          badge: "桶 2 · 检索 / 取数",
+          badgeClass: "badge-rag",
+          title: "检索 / 取数没找对",
+          reason: "知识库里存在唯一有效的正确答案，但本次运行的召回日志里缺失或被截断，模型根本没看到。",
+          anti: "不要责怪模型「找不到」，也不要把整份超长文档粗暴塞进上下文。",
+          fix: "调整文档切分粒度、补充行业同义词/别名映射、增加结构化元数据过滤（如项目/清单编码/生效状态）并校准重排阈值。",
+          owner: "算法 / 后端 + PM 定口径",
+          eval: "进入检索召回评测集（固定 Query + 期望命中文档与排序位置），不混入纯 Prompt 评测。"
+        };
+      } else if (s3b === "no") {
+        res = {
+          badge: "桶 3 · 工具契约 / 返回",
+          badgeClass: "badge-tool",
+          title: "工具契约或返回结果有问题",
+          reason: "工具报错、缺关键字段（税率/单位/有效期）或参数说明含糊，导致传参或下游计算失真。",
+          anti: "不要在 Prompt 里教模型「自己估算缺失的税率或运费」。",
+          fix: "补齐工具返回 Schema 的必填字段与单位说明，加上结构化校验，并在工具失败时明确降级提示。",
+          owner: "后端 / Harness 研发",
+          eval: "进入工具契约单测 + Agent 端到端回归评测集（含缺字段/报错降级场景）。"
+        };
+      } else if (s4 === "yes") {
+        res = {
+          badge: "桶 5 · Prompt / 模型执行",
+          badgeClass: "badge-prompt",
+          title: "Prompt 组织或模型执行失误",
+          reason: "规则明确、数据源准确、检索与工具返回完整，但模型仍漏看约束、算错或格式跑偏。",
+          anti: "不要只堆叠「务必、千万、绝对不要」等情绪词，也不要改完不跑回归就直接全量发布。",
+          fix: "精简互相冲突的旧指令、把硬约束前移并结构化；若是纯算术/日期/比价失误，把该步下沉给确定性工具。",
+          owner: "PM + 算法 / Harness 研发",
+          eval: "必须进回归评测集（附带本次检索/工具快照），改动后跑全量回归防止旧能力退步。"
+        };
+      } else {
+        res = {
+          badge: "无需改动 · 核对反馈",
+          badgeClass: "badge-pending",
+          title: "链路与输出均符合现行口径",
+          reason: "前四步均未发现违背规则或数据错误，可能是反馈人对现行规则理解不一致，或期望发生了新变化。",
+          anti: "不要在未确认预期是否变更前盲目修改系统。",
+          fix: "与反馈人核对现行口径；如果业务确实要改规则，按「桶 4」走正式 PRD 变更流程。",
+          owner: "PM",
+          eval: "暂不入集；若后续确认规则变更，再按新口径补评测 Case。"
+        };
+      }
+
+      const badgeEl = document.getElementById("badge");
+      badgeEl.textContent = res.badge;
+      badgeEl.className = "badge " + res.badgeClass;
+      document.getElementById("resultTitle").textContent = res.title;
+      document.getElementById("reason").textContent = res.reason;
+      document.getElementById("antiText").textContent = res.anti;
+      document.getElementById("fixText").textContent = res.fix;
+      document.getElementById("ownerText").textContent = res.owner;
+      document.getElementById("evalText").textContent = res.eval;
+
+      const md = [
+        `### 线上坏例归因：${title}`,
+        `- **线上现象**：${symptom}`,
+        `- **根因分桶**：${res.badge}（${res.title}）`,
+        `- **判定依据**：${res.reason}`,
+        `- **修复去向**：${res.fix}`,
+        `- **避免反模式**：${res.anti}`,
+        `- **负责方**：${res.owner}`,
+        `- **回归评测**：${res.eval}`
+      ].join("\n");
+      document.getElementById("mdOut").textContent = md;
+    }
+
+    document.querySelectorAll("input, textarea").forEach((el) => {
+      el.addEventListener("input", evaluate);
+      el.addEventListener("change", evaluate);
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-preset");
+        const p = PRESETS[key];
+        if (!p) return;
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+        if (key !== "reset") btn.classList.add("active");
+        document.getElementById("caseTitle").value = p.title;
+        document.getElementById("symptom").value = p.symptom;
+        setVal("s1", p.s1);
+        setVal("s2", p.s2);
+        setVal("s3a", p.s3a);
+        setVal("s3b", p.s3b);
+        setVal("s4", p.s4);
+        evaluate();
+      });
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      const text = document.getElementById("mdOut").textContent;
+      const hint = document.getElementById("copyHint");
+      try {
+        await navigator.clipboard.writeText(text);
+        hint.textContent = "已复制到剪贴板";
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        hint.textContent = "已复制";
+      }
+      setTimeout(() => { hint.textContent = ""; }, 2000);
+    });
+
+    // Load preset 1 by default so the page immediately demonstrates a concrete triage
+    document.querySelector('.preset-btn[data-preset="quote"]').click();
+  </script>
+</body>
+</html>
